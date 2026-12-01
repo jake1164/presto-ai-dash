@@ -74,6 +74,53 @@ ALERT_MESSAGE_MAX = 34
 # legacy launcher, which has neither a slot nor a journal, so an old install
 # never claims a slot it does not have.
 BOOT_CONTEXT = None
+RESET_TRACE = None
+
+
+def _progress(stage):
+    if RESET_TRACE is not None:
+        RESET_TRACE.mark(stage)
+
+
+def _setup_reset_trace():
+    """Use only the Presto RP2350's application scratch registers."""
+    global RESET_TRACE
+    try:
+        import os
+        if sys.implementation.name != "micropython" or "RP2350" not in os.uname().machine:
+            return
+        import machine
+        from reset_trace import ResetTrace
+        RESET_TRACE = ResetTrace(machine.mem32)
+        if RESET_TRACE.error:
+            print("AI Dash: previous reset: " + RESET_TRACE.error)
+    except Exception:
+        RESET_TRACE = None
+
+
+async def _resolve_daemon_host(host):
+    """Never enter MicroPython's blocking hostname resolver in the UI loop."""
+    from dnslookup import ipv4_address, resolve_ipv4
+    address = ipv4_address(host)
+    if address is not None:
+        return address
+    # A numeric IPv6 literal also needs no network DNS lookup.
+    if ":" in host:
+        return host
+    _progress("dns")
+    import network
+    try:
+        server = network.ipconfig("dns")
+    except (AttributeError, TypeError):
+        server = network.WLAN(network.STA_IF).ifconfig()[3]
+    try:
+        return await resolve_ipv4(host, server)
+    except asyncio.TimeoutError:
+        raise
+    except (OSError, ValueError):
+        # Negative native DNS errors and malformed DNS packets are network
+        # failures, not certificate failures. Keep OTA's retry classification.
+        raise OSError(113)
 
 
 # The board has no battery-backed clock: every hard reset restarts the RTC at
@@ -168,6 +215,7 @@ def _reboot():
         except Exception:
             pass
         _carry_clock()
+    _progress("reboot")
     time.sleep_ms(50)
     machine.reset()
 
@@ -187,6 +235,7 @@ class _FlashWindow(object):
         self.app = app
 
     def __enter__(self):
+        _progress("flash")
         self.app._flash_depth += 1
         if self.app._flash_depth == 1:
             self.app._pause_display()
@@ -274,6 +323,13 @@ class App(object):
             # The small summary: the card's lines and tiles are fetched when
             # the card is opened, so one poll stays small.
             path="/api/v1/status?cards=lazy")
+        self.client.progress = _progress
+        if sys.implementation.name == "micropython":
+            self.client.address_resolver = _resolve_daemon_host
+        if RESET_TRACE is not None and RESET_TRACE.error:
+            # Existing daemons accept and log this safe label on the first
+            # poll. A later fetch failure replaces it normally.
+            self.client.last_error = RESET_TRACE.error
         # The device tells the daemon what it can about itself, so the Status
         # tab can say why a device is unhappy without a serial cable.
         self.client.diag_provider = self._diag_state
@@ -673,6 +729,7 @@ class App(object):
     async def poll_once(self):
         """Reconnect when needed and accept only a usable authenticated payload."""
         try:
+            _progress("wifi")
             if not self.presto.wifi.isconnected():
                 self.wifi_drops += 1
                 # The carousel runs us from /ai_dash_files. Firmware Wi-Fi
@@ -690,6 +747,7 @@ class App(object):
             return False
         try:
             payload = await self.client.fetch_async()
+            _progress("payload")
             _, error = parse_cards(payload)
             if error:
                 raise StatusError("invalid cards")
@@ -1056,6 +1114,7 @@ class App(object):
         the consecutive failures, ``wifi`` says whether the radio is up,
         and ``wlan`` is the radio's own status code.
         """
+        _progress("diag")
         if self.started_at is None:
             self.started_at = self.uptime.ms()
         up = (self.uptime.ms() - self.started_at) // 1000
@@ -1369,6 +1428,7 @@ class App(object):
     # -- rendering ----------------------------------------------------------
 
     def _update_leds(self):
+        _progress("led")
         card = self._current_card()
         if self.connection_error:
             accent = "red" if self._connection_screen() else "grey"
@@ -1390,6 +1450,7 @@ class App(object):
         self._set_leds(rgb)
 
     def _render(self):
+        _progress("draw")
         card = self._current_card()
         self._maybe_load_detail()
 
@@ -1500,7 +1561,9 @@ class App(object):
         """
         try:
             self._service_watchdog()
+            _progress("update")
             self._ota_tick()
+            _progress("touch")
             self._handle_gestures(self._poll_touch())
             self._poll_popup()
             if self._expire_alerts():
@@ -1526,6 +1589,8 @@ class App(object):
                 self._loop_error = None
         except Exception as exc:
             self._loop_failed(exc)
+        finally:
+            _progress("idle")
 
     async def _run_live(self):
         poller = asyncio.create_task(self._network_loop())
@@ -1546,8 +1611,10 @@ def main():
     sys.modules["machine"] = machine
     from presto import Presto
 
+    _setup_reset_trace()
     presto = Presto(full_res=bool(getattr(config, "FULL_RES", False)))
     try:
+        _progress("init")
         display = presto.display
         palette = Palette(display)
 
@@ -1556,7 +1623,9 @@ def main():
 
         app = App(presto)
         app.run()
-    except BaseException:
+    except BaseException as exc:
+        print("AI Dash: app exited: " + type(exc).__name__)
+        _progress("shutdown")
         # The bootstrap records a crashed candidate in flash, which cannot be
         # written while the display runs (see _FlashWindow).
         try:

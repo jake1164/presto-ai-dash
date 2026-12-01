@@ -4,6 +4,14 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## Unreleased
+
+- Fixed a Presto return to the carousel when a hostname lookup stalls. Device
+  DNS requests now yield to the screen and watchdog, time out, and release
+  their sockets; status polling and update downloads retain the original HTTP
+  host and TLS certificate name. A small reset record also identifies the
+  operation interrupted by a watchdog timeout without writing to flash.
+
 ## [v0.51.0] — 2026-11-10
 
 Claude's quota now stays current from the VS Code panel, and two computers can report the same Claude account.

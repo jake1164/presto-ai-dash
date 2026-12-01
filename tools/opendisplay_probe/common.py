@@ -155,7 +155,7 @@ def stats(values: list[float]) -> str:
 
 
 async def connect_with_recovery(address: str, config=None, *, rec: Recorder | None = None,
-                                attempts: int = 5, backoff=(1.0, 2.0, 4.0)):
+                                attempts: int = 5, backoff=(1.0, 2.0, 4.0), **dev_kw):
     """Connect to the display, bounded. Returns (device, info).
 
     Strategy (derived from probe_connect results): try a direct connect by address
@@ -179,7 +179,7 @@ async def connect_with_recovery(address: str, config=None, *, rec: Recorder | No
                                          "s": round(time.perf_counter() - t, 2)})
                 raise TimeoutError("not advertising")
             ble = seen.device
-        dev = OpenDisplayDevice(address, ble_device=ble, config=config, timeout=10.0, max_attempts=1)
+        dev = OpenDisplayDevice(address, ble_device=ble, config=config, timeout=10.0, max_attempts=1, **dev_kw)
         try:
             await dev.__aenter__()
         except Exception as e:  # noqa: BLE001

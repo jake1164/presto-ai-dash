@@ -7,7 +7,8 @@ KEY2 = previous, KEY3 = next, KEY1 = logged only (reserved).
 
 Design under test (from the probe results):
   * passive advert listener always on (buttons + liveness, no GATT connection)
-  * connect only to upload; direct connect by address; bounded retry
+  * connect on the first press and HOLD the link (buttons read over GATT, ~5 Hz) until idle;
+    data-only updates connect, upload and disconnect; direct connect by address; bounded retry
   * FAST refresh for normal updates, FULL every Nth upload / every 30 min
   * rapid presses are coalesced into one navigation (a refresh takes seconds)
   * presses are counted from the 4-bit per-key counter, not from events
@@ -36,6 +37,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 800, 480
+WIDE_LINK = {"blocks_per_ack": 32, "max_queue_size": 32}   # ~0.4 s faster, but one PIPE_WRITE failure seen: opt-in only
 
 
 # ----------------------------------------------------------------- rendering
@@ -236,11 +238,38 @@ async def live(args):
           "last_upload": 0.0, "last_full": 0.0, "pending_press_t": None, "nav_dirty": False, "adv_gaps": [],
           "last_adv": None, "battery_mv": None, "presses": {"prev": 0, "next": 0, "reserved": 0}}
     wake = asyncio.Event()
+    sess = {"dev": None, "last": 0.0}      # a held connection: buttons are read over it
+    lock = asyncio.Lock()                  # one device command at a time
     t_start = time.monotonic()
     deadline = t_start + args.minutes * 60
 
     # --- listener: button presses from the per-key 4-bit counter ----------
     counts, last_raw, t_listen = {}, [None], time.monotonic()
+
+    def handle_byte(b, now, via):
+        if b == last_raw[0]:
+            return
+        last_raw[0] = b
+        bid, cnt, down = b & 7, (b >> 3) & 0xF, bool(b & 0x80)
+        prev = counts.get(bid)
+        if prev is None:
+            # First sight of this key. At start-up the byte may hold a stale 'down' flag,
+            # so only trust it once the listener has been up for a few seconds.
+            presses = 1 if (down and time.monotonic() - t_listen > 8) else 0
+        else:
+            presses = (cnt - prev) % 16
+        counts[bid] = cnt
+        key = id_to_key.get(bid)
+        rec.write(event="button_change", via=via, id=bid, count=cnt, down=down, presses=presses, key=key)
+        if presses and key:
+            sess["last"] = time.monotonic()
+            st["presses"][key] += presses
+            if key in ("prev", "next") and st["payload"]:
+                n = len(pages_from(st["payload"]))
+                st["target"] = (st["target"] + (presses if key == "next" else -presses)) % n
+                st["nav_dirty"] = True
+                st["pending_press_t"] = st["pending_press_t"] or now
+                wake.set()
 
     def on_adv(device, adv_data):
         if device.address.upper() != address.upper():
@@ -257,29 +286,7 @@ async def live(args):
         except Exception:  # noqa: BLE001
             return
         st["battery_mv"] = adv.battery_mv
-        b = adv.dynamic_data[0]
-        if b == last_raw[0]:
-            return
-        last_raw[0] = b
-        bid, cnt, down = b & 7, (b >> 3) & 0xF, bool(b & 0x80)
-        prev = counts.get(bid)
-        if prev is None:
-            # First sight of this key. At start-up the byte may hold a stale 'down' flag,
-            # so only trust it once the listener has been up for a few seconds.
-            presses = 1 if (down and time.monotonic() - t_listen > 8) else 0
-        else:
-            presses = (cnt - prev) % 16
-        counts[bid] = cnt
-        key = id_to_key.get(bid)
-        rec.write(event="advert_change", id=bid, count=cnt, down=down, presses=presses, key=key)
-        if presses and key:
-            st["presses"][key] += presses
-            if key in ("prev", "next") and st["payload"]:
-                n = len(pages_from(st["payload"]))
-                st["target"] = (st["target"] + (presses if key == "next" else -presses)) % n
-                st["nav_dirty"] = True
-                st["pending_press_t"] = st["pending_press_t"] or now
-                wake.set()
+        handle_byte(adv.dynamic_data[0], now, "advert")
 
     # --- poller -------------------------------------------------------------
     async def poller():
@@ -299,6 +306,42 @@ async def live(args):
                     print(f"poll failed ({st['fails']}x): {why}", flush=True)
             wake.set()
             await asyncio.sleep(args.poll)
+
+    # --- held-connection session: poll the button byte over GATT, close after idle ----
+    async def _close(dev):
+        try:
+            await asyncio.wait_for(dev.__aexit__(None, None, None), 10)
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def session_poller():
+        while time.monotonic() < deadline:
+            await asyncio.sleep(0.2)
+            dev = sess["dev"]
+            if dev is None or lock.locked():
+                continue
+            if time.monotonic() - sess["last"] > args.session_s:
+                async with lock:
+                    if sess["dev"] is dev:
+                        sess["dev"] = None
+                        await _close(dev)
+                        rec.write(event="session_closed", reason="idle")
+                        print("session closed (idle); listening for adverts again", flush=True)
+                continue
+            try:
+                async with lock:
+                    if sess["dev"] is not dev:
+                        continue
+                    adv = await asyncio.wait_for(dev.read_msd(), 5)
+                st["battery_mv"] = adv.battery_mv      # adverts stop while connected; this record carries it too
+                if adv.dynamic_data:
+                    handle_byte(adv.dynamic_data[0], time.perf_counter(), "gatt")
+            except Exception as e:  # noqa: BLE001
+                rec.write(event="session_closed", reason=f"{type(e).__name__}: {e}")
+                print("session lost:", type(e).__name__, flush=True)
+                if sess["dev"] is dev:
+                    sess["dev"] = None
+                await _close(dev)
 
     # --- uploader -------------------------------------------------------------
     config = None
@@ -321,7 +364,7 @@ async def live(args):
             else:
                 payload = st["payload"]
             if st["nav_dirty"]:
-                await asyncio.sleep(0.8)  # coalesce rapid presses
+                await asyncio.sleep(0.35 if sess["dev"] else 0.8)  # coalesce rapid presses
                 wake.clear()
             pages = pages_from(payload)
             idx = st["target"] % len(pages)
@@ -335,22 +378,40 @@ async def live(args):
                 continue  # data-only change: rate-limited
             if backoff:
                 await asyncio.sleep(backoff)
-            full = (st["uploads"] % args.full_every == 0) or (time.monotonic() - st["last_full"] > 1800)
+            # A press should always get the quick, quiet refresh; the periodic FULL waits for a data update.
+            full = (not nav and (st["uploads"] % args.full_every == 0 or time.monotonic() - st["last_full"] > 1800)) \
+                or time.monotonic() - st["last_full"] > 3600
             img = render(card, source, idx, len(pages), payload.get("updated_at"), st["stale_since"], payload=payload)
             t_press, t0 = st["pending_press_t"], time.perf_counter()
             r = {"page": idx + 1, "of": len(pages), "mode": "full" if full else "fast", "nav": nav}
             try:
-                dev, cinfo = await connect_with_recovery(address, config, rec=rec)
-                config = config or dev.config
-                r["connect_s"] = round(time.perf_counter() - t0, 2)
-                prepared = await asyncio.to_thread(prepare_image, img, config=config)
-                t_up = time.perf_counter()
-                await dev.upload_prepared_image(
-                    prepared, refresh_mode=RefreshMode.FULL if full else RefreshMode.FAST)
-                done = time.perf_counter()
-                r["confirmed"] = ev.first("Display refresh complete", t_up) is not None
-                r["upload_s"] = round(done - t_up, 2)
-                await dev.__aexit__(None, None, None)
+                async with lock:
+                    reuse = sess["dev"] is not None
+                    if reuse:
+                        dev = sess["dev"]
+                    else:
+                        dev, cinfo = await connect_with_recovery(address, config, rec=rec, **(WIDE_LINK if args.wide else {}))
+                        config = config or dev.config
+                    r["via"] = "session" if reuse else "connect"
+                    r["connect_s"] = round(time.perf_counter() - t0, 2)
+                    prepared = await asyncio.to_thread(prepare_image, img, config=config)
+                    t_up = time.perf_counter()
+                    try:
+                        await dev.upload_prepared_image(
+                            prepared, refresh_mode=RefreshMode.FULL if full else RefreshMode.FAST)
+                    except Exception:
+                        sess["dev"] = None
+                        await _close(dev)
+                        raise
+                    done = time.perf_counter()
+                    r["confirmed"] = ev.first("Display refresh complete", t_up) is not None
+                    r["upload_s"] = round(done - t_up, 2)
+                    if nav or reuse:
+                        sess["dev"] = dev                                   # keep listening over the link
+                        if nav:                                             # only presses keep it alive
+                            sess["last"] = time.monotonic()
+                    else:
+                        await _close(dev)
                 r["total_s"] = round(time.perf_counter() - t0, 2)
                 if t_press:
                     r["press_to_panel_s"] = round(time.perf_counter() - t_press, 2)
@@ -372,7 +433,8 @@ async def live(args):
     async def ticker():
         while time.monotonic() < deadline:
             await asyncio.sleep(300)
-            rec.write(event="heartbeat", battery_mv=st["battery_mv"], uploads=st["uploads"], presses=st["presses"],
+            rec.write(event="heartbeat", battery_mv=st["battery_mv"], session_open=sess["dev"] is not None,
+                      uploads=st["uploads"], presses=st["presses"],
                       adv_gaps_over_5s=len(st["adv_gaps"]), max_gap=max(st["adv_gaps"], default=0))
             print(f"[{(time.monotonic() - t_start) / 60:.0f} min] battery={st['battery_mv']}mV uploads={st['uploads']} "
                   f"presses={st['presses']} max_adv_gap={max(st['adv_gaps'], default=0)}s", flush=True)
@@ -385,15 +447,21 @@ async def live(args):
     async with BleakScanner(detection_callback=on_adv):
         print("running. Use KEY2 (prev) / KEY3 (next) on the display; Ctrl+C to stop early.", flush=True)
         try:
-            await asyncio.gather(poller(), uploader(), ticker())
+            await asyncio.gather(poller(), uploader(), session_poller(), ticker())
         except (KeyboardInterrupt, asyncio.CancelledError):
             pass
 
+    if sess["dev"] is not None:
+        await _close(sess["dev"])
     ok = [r for r in results if r.get("ok")]
     nav = [r for r in ok if r.get("nav") and "press_to_panel_s" in r]
     print("\n== summary ==")
     print(f"uploads ok {len(ok)}/{len(results)}; failures: {[r.get('err') for r in results if not r.get('ok')]}")
     print("upload total_s:", stats([r["total_s"] for r in ok]))
+    for via in ("connect", "session"):
+        rs = [r for r in nav if r.get("via") == via]
+        if rs:
+            print(f"press-to-panel via {via}:", stats([r["press_to_panel_s"] for r in rs]))
     print("press-to-panel (host-side, from advert that revealed the press):", stats([r["press_to_panel_s"] for r in nav]))
     print(f"presses {st['presses']}; advert gaps >5s: {len(st['adv_gaps'])}, max {max(st['adv_gaps'], default=0)}s; "
           f"battery {st['battery_mv']} mV")
@@ -407,6 +475,8 @@ def main():
     ap.add_argument("--minutes", type=float, default=60)
     ap.add_argument("--poll", type=float, default=60, help="seconds between status polls")
     ap.add_argument("--min-data-interval", type=float, default=120, help="min seconds between data-only refreshes")
+    ap.add_argument("--wide", action="store_true", help="use the wider transfer window (faster, less proven)")
+    ap.add_argument("--session-s", type=float, default=90, help="keep the connection open this long after the last press")
     ap.add_argument("--full-every", type=int, default=10, help="every Nth upload is a FULL refresh")
     ap.add_argument("--key-map", default="prev=1,next=2,reserved=0", help="button_id per role (measured on this unit)")
     ap.add_argument("--render-only", metavar="OUTDIR")

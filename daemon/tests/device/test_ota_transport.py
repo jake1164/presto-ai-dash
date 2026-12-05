@@ -8,7 +8,7 @@ import sys
 import ssl
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, AsyncMock
 
 import presto_path
 import net
@@ -147,16 +147,19 @@ class AsyncTransportTests(unittest.IsolatedAsyncioTestCase):
                     ('wrong.invalid', settings['ca_der_hex'], False),
                     (HOSTNAME, settings['other_ca_der_hex'], False)):
                 with self.subTest(hostname=name, accepted=accepted):
-                    transport = ota.Transport('127.0.0.1', settings['valid_port'], name,
-                                              bytes.fromhex(authority), 'test-token')
+                    resolver = AsyncMock(return_value='127.0.0.1')
+                    transport = ota.Transport('daemon.test', settings['valid_port'], name,
+                                              bytes.fromhex(authority), 'test-token', resolver=resolver)
                     if not accepted:
                         with self.assertRaises((ssl.SSLError, OSError)):
                             await asyncio.wait_for(transport._async_open('/probe', 8192), 3)
+                        resolver.assert_awaited_once_with('daemon.test')
                         continue
                     reader, writer, body, length = await asyncio.wait_for(transport._async_open('/probe', 8192), 3)
                     try:
                         body += await reader.read(length - len(body))
                         self.assertEqual(body, b'OK')
+                        resolver.assert_awaited_once_with('daemon.test')
                     finally:
                         writer.close()
                         await writer.wait_closed()

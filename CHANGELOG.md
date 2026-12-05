@@ -4,13 +4,33 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
-## Unreleased
+## [v0.51.1] — 2026-12-04
+
+The Presto stays responsive when DNS stops answering, with refreshed container
+and documentation dependencies.
+
+### Presto responsiveness
 
 - Fixed a Presto return to the carousel when a hostname lookup stalls. Device
   DNS requests now yield to the screen and watchdog, time out, and release
   their sockets; status polling and update downloads retain the original HTTP
   host and TLS certificate name. A small reset record also identifies the
   operation interrupted by a watchdog timeout without writing to flash.
+
+### Dependencies
+
+- Refreshed the pinned Python 3.15 / Alpine 3.24 base image in both Docker
+  build stages.
+- Updated the container's `packaging` dependency from 26.3 to 26.4.
+- Updated the documentation theme, `mkdocs-material`, from 9.8.0 to 9.8.1.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.51.1
+ghcr.io/jake1164/presto-ai-dash:latest
+```
 
 ## [v0.51.0] — 2026-11-10
 

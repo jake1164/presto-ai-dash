@@ -3,6 +3,8 @@ name: Release
 # Runs when a version tag is pushed: v0.50.0 is a release; v0.50.0-rc4 is a
 # pre-release. The tag must match the version in daemon/pyproject.toml, in its
 # PEP 440 form: v0.50.0 needs 0.50.0 and v0.50.0-rc4 needs 0.50.0rc4.
+# A manual run retries an existing tag using this workflow's current fixes;
+# the checkout and every published artifact still come from that exact tag.
 #
 # One job builds everything in order, so nothing is published unless the
 # tests, the tag check and the wheel check all pass:
@@ -21,6 +23,12 @@ name: Release
 # other workflows.
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release (for example v0.51.1)
+        required: true
+        type: string
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
@@ -31,7 +39,7 @@ permissions:
   packages: write   # push the image to ghcr.io
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -39,11 +47,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
 
       - name: Set up Python
@@ -81,15 +90,21 @@ jobs:
             docker push "$IMAGE:latest"
           fi
 
-      - name: Create the GitHub Release
+      - name: Attach files to the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FLAGS="--generate-notes"
-          if [[ "$TAG" == *-* ]]; then FLAGS="$FLAGS --prerelease"; fi
           # The compose file and its .env template travel with the release, so
           # a machine without a checkout can follow the Docker guide.
-          gh release create "$TAG" dist/* compose.yaml .env.example --title "$TAG" $FLAGS
+          # Publishing through GitHub's UI can create the release and tag
+          # together. Keep those notes and attach the builds to that release.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* compose.yaml .env.example --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            FLAGS="--generate-notes"
+            if [[ "$TAG" == *-* ]]; then FLAGS="$FLAGS --prerelease"; fi
+            gh release create "$TAG" dist/* compose.yaml .env.example --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" $FLAGS
+          fi
 
   # A pre-release (v0.50.0-rc4) goes to TestPyPI, a rehearsal of the real
   # publish below. Each tag builds its own version (0.50.0rc4; the tag check
@@ -98,7 +113,7 @@ jobs:
   # this workflow and the "testpypi" environment (set up once on test.pypi.org).
   publish-test:
     needs: release
-    if: ${{ contains(github.ref_name, '-') }}
+    if: ${{ contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: testpypi
@@ -106,7 +121,7 @@ jobs:
       contents: read     # download the files from the GitHub Release
       id-token: write    # trusted publishing to TestPyPI
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Download the wheel and the source archive from the Release
         env:
@@ -129,7 +144,7 @@ jobs:
   # and the "pypi" environment (set up once on pypi.org).
   publish:
     needs: release
-    if: ${{ !contains(github.ref_name, '-') }}
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pypi
@@ -137,7 +152,7 @@ jobs:
       contents: read     # download the files from the GitHub Release
       id-token: write    # trusted publishing to PyPI
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Download the wheel and the source archive from the Release
         env:

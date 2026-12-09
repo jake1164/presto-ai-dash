@@ -4,7 +4,10 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
-## Unreleased
+## [v0.52.0] — 2026-12-09
+
+The Presto no longer greys out when a single DNS query is lost, and the
+documentation now lives at its own address.
 
 ### Presto network recovery
 
@@ -12,6 +15,31 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
   Previously, one missing query or reply failed the refresh and greyed out
   the screen until the next poll, even while Wi-Fi remained connected.
   Retries remain cooperative and close their socket on timeout or cancellation.
+
+### Documentation address
+
+- The website and documentation moved to `https://presto-dash.com/` (the
+  documentation is at `https://presto-dash.com/docs/`). The admin page's help
+  links, the README, the example configuration, the Docker files and the
+  documentation navigation now point there instead of the old
+  `jake1164.github.io/presto-ai-dash` address.
+- The documentation site is now published only when a release tag is pushed
+  (or by a manual run from `main`), so the live pages describe what you can
+  install rather than unreleased work.
+
+### Release process
+
+- The release workflow can be re-run by hand for an existing version tag, and
+  it attaches the builds to a GitHub Release that was already created from
+  that tag instead of failing.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.52.0
+ghcr.io/jake1164/presto-ai-dash:latest
+```
 
 ## [v0.51.1] — 2026-12-04
 

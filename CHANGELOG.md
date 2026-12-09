@@ -6,6 +6,20 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ## Unreleased
 
+### Remote collector notice
+
+- The admin page announces an out-of-date remote collector with a banner above
+  every tab, as it does for a new daemon release, and the "update available"
+  state links to the update steps in the documentation.
+- A running `watch` now says when the daemon serves a newer collector file,
+  once per version, with what to do. The daemon names its collector version in
+  each accepted reply. The collector is now version 4; older copies cannot say
+  this and keep the daemon-side notices.
+- An out-of-date remote collector no longer adds a Problems entry. The entry
+  stayed until the daemon restarted, even after the collector was updated. The
+  account row, the Status tab and the Presto card still show the notice, and
+  they clear with the next current report.
+
 ### Presto network recovery
 
 - Retry lost DNS queries within the existing three-second lookup deadline.

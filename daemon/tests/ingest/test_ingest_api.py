@@ -102,6 +102,18 @@ class RouteTests(IngestApiBase):
         self.assertEqual(self.post(envelope(), token=revoked)[0], 401)
         self.assertEqual(self.post(envelope(), token=fresh)[0], 204)
 
+    def test_an_accepted_report_names_the_collector_version_served(self):
+        from presto_ai_dash.collectors import served_version
+        status, headers, body = self.post(envelope())
+        self.assertEqual(status, 204)
+        self.assertEqual(body, b"")
+        self.assertEqual(headers.get("X-Presto-Collector-Latest"), served_version())
+
+    def test_a_refused_report_does_not_name_it(self):
+        status, headers, _ = self.post(envelope(), token="wrong")
+        self.assertEqual(status, 401)
+        self.assertNotIn("X-Presto-Collector-Latest", headers)
+
     def test_shared_device_token_is_refused_for_ingest(self):
         status, _, _ = self.post(envelope(), token="device-token")
         self.assertEqual(status, 401)

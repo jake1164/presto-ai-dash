@@ -76,6 +76,7 @@
     "remote-reports": {page: "concepts/remote-reports.md", anchor: "turning-it-on"},
     "demo-mode": {page: "guides/admin-page.md", anchor: "demo-mode"},
     "remote-token": {page: "guides/remote-collectors.md", anchor: "rotating-and-revoking"},
+    "collector-update": {page: "guides/remote-collectors.md", anchor: "keeping-it-up-to-date"},
     "alerts": {page: "guides/alerts-and-the-bell.md", anchor: "the-settings-behind-it"},
     "alert-thresholds": {page: "concepts/alerts.md", anchor: "what-raises-an-alert"},
     "alert-sound": {page: "concepts/alerts.md", anchor: "the-sound"},
@@ -190,7 +191,11 @@
     const body = el("tbody");
     for (const row of rows) {
       const line = el("tr");
-      for (const cell of row) line.append(el("td", "", cell));
+      for (const cell of row) {
+        const td = el("td");
+        if (cell instanceof Node) td.append(cell); else td.textContent = String(cell);
+        line.append(td);
+      }
       body.append(line);
     }
     table.append(head, body);
@@ -372,7 +377,17 @@
   // dismissed, the browser tab says so too: its title and its icon.
   const DISMISS_KEY = "presto-ai-dash.update-dismissed";
   const DEVICE_DISMISS_KEY = "presto-ai-dash.device-dismissed";
+  const COLLECTOR_DISMISS_KEY = "presto-ai-dash.collector-dismissed";
   let updateRelease = null, deviceAttention = [];
+  // The remote collectors that report an old copy of the collector file: they
+  // are read from the account list, which the page keeps current.
+  function outdatedCollectors() {
+    return sources.filter(source => source.enabled && source.ingest &&
+      source.ingest.collector_seen_at && source.ingest.collector_update === "available");
+  }
+  function collectorSignature(outdated) {
+    return outdated.map(source => source.id + ":" + source.ingest.collector_latest).sort().join(",");
+  }
   function dismissed(key) {
     try { return window.localStorage.getItem(key); } catch (_) { return null; }
   }
@@ -395,7 +410,18 @@
     const quiet = activeTab === "status";
     const showUpdate = available && dismissed(DISMISS_KEY) !== release.latest;
     element("update-banner").hidden = !showUpdate;
-    renderTabIndicator(showUpdate);
+    const outdated = outdatedCollectors();
+    const showCollectors = outdated.length > 0 &&
+      dismissed(COLLECTOR_DISMISS_KEY) !== collectorSignature(outdated);
+    element("collector-banner").hidden = !showCollectors;
+    renderTabIndicator(showUpdate || showCollectors);
+    if (showCollectors) {
+      const first = outdated[0].ingest;
+      element("collector-banner-text").textContent = outdated.length === 1
+        ? "The remote collector on " + (first.collector_host || "another computer") + " is out of date (version " +
+          first.collector_version + "; version " + first.collector_latest + " is available)."
+        : outdated.length + " remote collectors are out of date.";
+    }
     if (available) {
       element("update-banner-text").textContent = "Presto AI Dash " + release.latest +
         " is available (running " + release.running + ").";
@@ -1456,6 +1482,15 @@
     }
     return null;
   }
+  function collectorStateCell(state) {
+    // The Status tab's table: an old copy gets the steps beside the state.
+    if (state !== "update available") return state;
+    const cell = el("span");
+    cell.append(state + " ");
+    const how = helpLink("collector-update", "How to update");
+    if (how) cell.append(how);
+    return cell;
+  }
   function openRemoteSettings() {
     showTab("settings");
     const panel = element("remote-setting");
@@ -1499,7 +1534,14 @@
     row.append(el("h5", "", source.name));
     row.append(el("p", "note", lastReportText(source)));
     const update = collectorUpdateText(source);
-    if (update) row.append(el("p", "warning", update));
+    if (update) {
+      const note = el("p", "warning", update);
+      if (source.ingest.collector_update === "available") {
+        const how = helpLink("collector-update", "How to update the collector");
+        if (how) note.append(" ", how);
+      }
+      row.append(note);
+    }
     if (source.export_installed && source.ingest.token_exists) {
       row.append(el("p", "warning",
         "This account also uses the local Claude export. Use the export or a remote collector, not both."));
@@ -1576,6 +1618,8 @@
     renderRemoteAccounts();
     // The first-run callout appears and goes with the list's length.
     renderDemo();
+    // An old remote collector is announced above every tab, like an old daemon.
+    renderUpdateBanner();
   }
   function buildCard(source, index) {
     const card = document.createElement("article");
@@ -2383,7 +2427,8 @@
         readerBox.append(el("h4", "", "Remote collectors"));
         readerBox.append(buildTable(["Account", "Host", "Last seen", "Version", "State"],
           collectors.map(collector => [collector.account, collector.host,
-            whenText(collector.last_seen), collector.version || "unknown", collector.state])));
+            whenText(collector.last_seen), collector.version || "unknown",
+            collectorStateCell(collector.state)])));
       }
     }
     const alertBox = element("status-alerts");
@@ -2674,6 +2719,11 @@
   });
   element("update-banner-dismiss").addEventListener("click", () => {
     remember(DISMISS_KEY, updateRelease.latest);
+    renderUpdateBanner();
+  });
+  element("collector-banner-open").addEventListener("click", openRemoteSettings);
+  element("collector-banner-dismiss").addEventListener("click", () => {
+    remember(COLLECTOR_DISMISS_KEY, collectorSignature(outdatedCollectors()));
     renderUpdateBanner();
   });
   element("device-banner-open").addEventListener("click", () => {

@@ -8,6 +8,10 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ### Remote collector notice
 
+- A running `watch` now says when the daemon serves a newer collector file,
+  once per version, with what to do. The daemon names its collector version in
+  each accepted reply. The collector is now version 4; older copies cannot say
+  this and keep the daemon-side notices.
 - An out-of-date remote collector no longer adds a Problems entry. The entry
   stayed until the daemon restarted, even after the collector was updated. The
   account row, the Status tab and the Presto card still show the notice, and

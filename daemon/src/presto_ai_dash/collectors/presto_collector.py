@@ -69,7 +69,9 @@ COLLECTOR_NAME = "claude-statusline"
 # Every mode this file can run, by the name used on the command line and as the
 # envelope's collector name. A new service is a new entry here.
 MODES = (COLLECTOR_NAME, "watch")
-COLLECTOR_VERSION = "3"
+COLLECTOR_VERSION = "4"
+# The daemon names the collector version it serves on every accepted report.
+LATEST_HEADER = "X-Presto-Collector-Latest"
 SCHEMA_NAME = "presto-ai-dash.observation/1"
 WINDOW_FIELDS = ("id", "label", "period_minutes", "used_percent", "resets_at", "state")
 POST_TIMEOUT_SECONDS = 1.5
@@ -627,6 +629,8 @@ class Account(object):
         self.failures = 0
         self.skip_until = 0
         self.last_message = None
+        # The newest version the daemon has offered that this copy has already said so about.
+        self.update_noted = None
 
     def _claude_pieces(self, now):
         pieces, notes = {}, []
@@ -767,14 +771,31 @@ def _read_token_checked(path):
     return token
 
 
+def newer_version(offered):
+    """The version the daemon serves if it is newer than this copy, else None.
+
+    Only a whole number of at most nine digits counts, the same rule the daemon
+    uses; anything else says nothing. An equal or lower version says nothing
+    either: a copy newer than its daemon is the daemon's to point out.
+    """
+    if not (isinstance(offered, str) and offered.isascii() and offered.isdigit()
+            and len(offered) <= 9):
+        return None
+    return offered if int(offered) > int(COLLECTOR_VERSION) else None
+
+
 def send(url, token, envelope, opener=None):
-    """POST one envelope. Raises Problem with the reason in the user's words."""
+    """POST one envelope; returns the newer version the daemon offers, or None.
+
+    Raises Problem with the reason in the user's words."""
     request = urllib.request.Request(
         url, data=json.dumps(envelope).encode("utf-8"),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     try:
         with (opener or _OPENER).open(request, timeout=WATCH_POST_TIMEOUT_SECONDS) as response:
             response.read(1024)
+            headers = getattr(response, "headers", None)
+            return newer_version(headers.get(LATEST_HEADER) if headers is not None else None)
     except urllib.error.HTTPError as error:
         code = error.code
         if code == 401:
@@ -816,7 +837,7 @@ def run_round(config, accounts, now=None, out=None, opener=None, verbose=False):
         try:
             envelope, notes, warning = account.envelope(config["host"], now)
             token = _read_token_checked(account.settings["token_file"])
-            send(config["url"], token, envelope, opener)
+            newer = send(config["url"], token, envelope, opener)
             if account.mod_reader is not None:
                 account.mod_reader.acknowledge()  # delivered: do not offer that reading again
         except Problem as problem:
@@ -840,6 +861,12 @@ def run_round(config, accounts, now=None, out=None, opener=None, verbose=False):
                 say(account, message)
             continue
         sent += 1
+        if newer and newer != account.update_noted:
+            # Once per version: the line is a chore, so it never repeats every round.
+            account.update_noted = newer
+            say(account, "this collector is version %s and version %s is available: download "
+                         "it again from the daemon's Settings tab, replace this file, then "
+                         "restart watch" % (COLLECTOR_VERSION, newer))
         recovered = account.failures or account.last_message
         account.failures, account.skip_until = 0, 0
         if warning:

@@ -269,6 +269,11 @@ daemon says so, as a chore and never as a fault:
 - the daemon's log gets one line per account and old version each time it
   starts; it is not a Problems entry, because the notice is gone with the
   next report and the Problems list does not take entries back;
+- a running `watch` says so in its own output, once per version: `this
+  collector is version 3 and version 4 is available`. The daemon names the
+  version it serves in each reply, so the computer with the old copy hears it
+  without anyone opening the admin page. Copies older than version 4 cannot say
+  this; the daemon's own notices above still cover them;
 - the Claude card's detail view on the Presto gets a line, `Collector v1 old, v2
   ready`.
 

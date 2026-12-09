@@ -11,9 +11,11 @@ version with a patch instead of waiting for a real second release.
 """
 
 from datetime import timedelta
+import io
 import logging
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -166,6 +168,83 @@ class OutdatedCopyLogTests(RemoteAccountBase):
             self.report("1", host="desk-pc")
             problems = self.manager.status_view()["problems"]
         self.assertEqual([p for p in problems if "collector" in p["message"]], [])
+
+
+class _Reply(object):
+    """What an opener hands back for an accepted report."""
+
+    def __init__(self, headers):
+        self.headers = headers
+
+    def read(self, size=-1):
+        return b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _Daemon(object):
+    """An opener whose daemon offers ``version`` (None: sends no header)."""
+
+    def __init__(self, version):
+        self.version = version
+
+    def open(self, request, timeout=None):
+        headers = {} if self.version is None else {presto_collector.LATEST_HEADER: self.version}
+        return _Reply(headers)
+
+
+class CollectorSelfNoticeTests(unittest.TestCase):
+    """The watching collector says so when the daemon serves a newer file."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        (Path(self.temp.name) / "t.token").write_text("token", encoding="utf-8")
+        self.config = {"url": "http://x/api/v1/ingest", "host": "desk", "interval": 60}
+        self.account = presto_collector.Account(
+            {"service": "codex", "name": "Codex", "token_file": str(Path(self.temp.name) / "t.token")})
+        self.account.envelope = lambda host, now: ({"schema": "s"}, ["ok"], None)
+
+    def rounds(self, *offers):
+        out = io.StringIO()
+        for number, offer in enumerate(offers):
+            presto_collector.run_round(self.config, [self.account], now=1000.0 + number * 60,
+                                       out=out, opener=_Daemon(offer))
+        return out.getvalue()
+
+    def test_a_newer_served_version_is_said_once_with_what_to_do(self):
+        with serving("3"):
+            text = self.rounds("4", "4", "4")
+        self.assertEqual(text.count("version 4 is available"), 1)
+        self.assertIn("this collector is version 3", text)
+        self.assertIn("replace this file", text)
+        self.assertIn("restart watch", text)
+
+    def test_a_still_newer_version_is_said_again(self):
+        with serving("3"):
+            text = self.rounds("4", "5")
+        self.assertIn("version 4 is available", text)
+        self.assertIn("version 5 is available", text)
+
+    def test_the_same_or_an_older_version_says_nothing(self):
+        with serving("3"):
+            self.assertEqual(self.rounds("3", "2", "1"), "")
+
+    def test_no_header_or_a_malformed_one_says_nothing(self):
+        with serving("3"):
+            self.assertEqual(self.rounds(None, "", "x", "4.0", "-9", "9" * 12, " 9"), "")
+
+    def test_the_notice_does_not_stop_the_report_or_its_recovery_line(self):
+        with serving("3"):
+            out = io.StringIO()
+            sent = presto_collector.run_round(self.config, [self.account], now=1000.0,
+                                              out=out, opener=_Daemon("4"))
+        self.assertEqual(sent, 1)
+        self.assertEqual(self.account.failures, 0)
 
 
 class CardDetailTests(unittest.TestCase):

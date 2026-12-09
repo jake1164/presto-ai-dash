@@ -6,6 +6,13 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ## Unreleased
 
+### Remote collector notice
+
+- An out-of-date remote collector no longer adds a Problems entry. The entry
+  stayed until the daemon restarted, even after the collector was updated. The
+  account row, the Status tab and the Presto card still show the notice, and
+  they clear with the next current report.
+
 ### Presto network recovery
 
 - Retry lost DNS queries within the existing three-second lookup deadline.

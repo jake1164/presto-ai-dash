@@ -276,13 +276,18 @@ _WARNED = set()
 
 
 def _note_outdated(instance_id, collector):
-    """One warning, in the log and the Problems list, per account and old version."""
+    """One log line per account and old version, never a Problems entry.
+
+    An old copy is a chore, not a fault. The account row, the Status tab and
+    the Presto card show it and stop showing it with the next current report;
+    the Problems list cannot retract an entry, so it would outlive the fix.
+    """
     if update_state(collector["version"]) != "available":
         return
     key = (instance_id, collector["version"])
     if key in _WARNED:
         return
     _WARNED.add(key)
-    log.warning("the collector on %s is version %s and version %s is available: "
+    log.info("the collector on %s is version %s and version %s is available: "
                 "download it again from the Settings tab and replace the file",
                 collector["host"], collector["version"], served_version())

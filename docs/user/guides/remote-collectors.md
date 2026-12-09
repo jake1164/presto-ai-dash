@@ -266,8 +266,9 @@ daemon says so, as a chore and never as a fault:
   and the two versions;
 - the Status tab's **Remote collectors** table shows the version, and the state
   becomes **update available**;
-- the Problems list gets one entry per account and old version, and the daemon's
-  log gets the same line once each time it starts;
+- the daemon's log gets one line per account and old version each time it
+  starts; it is not a Problems entry, because the notice is gone with the
+  next report and the Problems list does not take entries back;
 - the Claude card's detail view on the Presto gets a line, `Collector v1 old, v2
   ready`.
 

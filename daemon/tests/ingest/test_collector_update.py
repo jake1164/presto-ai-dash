@@ -132,42 +132,40 @@ class AccountPayloadTests(RemoteAccountBase):
             self.assertEqual(self.source()["status"], old)
 
 
-class ProblemsWarningTests(RemoteAccountBase):
-    def test_an_old_copy_is_warned_about_once_with_what_to_do(self):
+class OutdatedCopyLogTests(RemoteAccountBase):
+    def test_an_old_copy_is_logged_once_with_what_to_do(self):
         with serving("2"):
-            with self.assertLogs("presto_ai_dash.ingest", level="WARNING") as logged:
+            with self.assertLogs("presto_ai_dash.ingest", level="INFO") as logged:
                 self.report("1", host="desk-pc")
             text = "\n".join(logged.output)
             self.assertIn("desk-pc", text)
             self.assertIn("version 1", text)
             self.assertIn("version 2", text)
             self.assertIn("replace the file", text)
-            with self.assertNoLogs("presto_ai_dash.ingest", level="WARNING"):
+            with self.assertNoLogs("presto_ai_dash.ingest", level="INFO"):
                 for _ in range(5):
                     self.report("1", host="desk-pc")
 
-    def test_a_different_old_version_is_warned_about_again(self):
+    def test_a_different_old_version_is_logged_again(self):
         with serving("3"):
-            with self.assertLogs("presto_ai_dash.ingest", level="WARNING"):
+            with self.assertLogs("presto_ai_dash.ingest", level="INFO"):
                 self.report("1")
-            with self.assertLogs("presto_ai_dash.ingest", level="WARNING"):
+            with self.assertLogs("presto_ai_dash.ingest", level="INFO"):
                 self.report("2")
 
-    def test_a_current_or_newer_copy_is_never_warned_about(self):
-        with serving("2"), self.assertNoLogs("presto_ai_dash.ingest", level="WARNING"):
+    def test_a_current_or_newer_copy_is_never_logged(self):
+        with serving("2"), self.assertNoLogs("presto_ai_dash.ingest", level="INFO"):
             self.report("2")
             self.report("9")
 
-    def test_the_warning_reaches_the_problems_list(self):
+    def test_an_old_copy_never_reaches_the_problems_list(self):
         # The daemon attaches the buffer to the root logger when it starts.
         logging.getLogger().addHandler(self.manager.problems)
         self.addCleanup(logging.getLogger().removeHandler, self.manager.problems)
         with serving("2"):
             self.report("1", host="desk-pc")
             problems = self.manager.status_view()["problems"]
-        messages = [problem["message"] for problem in problems]
-        self.assertTrue(any("version 1" in message and "desk-pc" in message
-                            for message in messages), messages)
+        self.assertEqual([p for p in problems if "collector" in p["message"]], [])
 
 
 class CardDetailTests(unittest.TestCase):

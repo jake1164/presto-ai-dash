@@ -265,9 +265,18 @@ daemon says so, as a chore and never as a fault:
 - the account's row under **Accounts that report remotely** names the computer
   and the two versions;
 - the Status tab's **Remote collectors** table shows the version, and the state
-  becomes **update available**;
-- the Problems list gets one entry per account and old version, and the daemon's
-  log gets the same line once each time it starts;
+  becomes **update available**, with a link to these steps;
+- a banner above the tabs names the computer, like the one for a new daemon
+  release. **How to update** opens the remote reports settings, and **Dismiss**
+  hides it until another collector falls behind or a newer file is served;
+- the daemon's log gets one line per account and old version each time it
+  starts; it is not a Problems entry, because the notice is gone with the
+  next report and the Problems list does not take entries back;
+- a running `watch` says so in its own output, once per version: `this
+  collector is version 3 and version 4 is available`. The daemon names the
+  version it serves in each reply, so the computer with the old copy hears it
+  without anyone opening the admin page. Copies older than version 4 cannot say
+  this; the daemon's own notices above still cover them;
 - the Claude card's detail view on the Presto gets a line, `Collector v1 old, v2
   ready`.
 

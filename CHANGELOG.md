@@ -4,6 +4,15 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## Unreleased
+
+### Presto network recovery
+
+- Retry lost DNS queries within the existing three-second lookup deadline.
+  Previously, one missing query or reply failed the refresh and greyed out
+  the screen until the next poll, even while Wi-Fi remained connected.
+  Retries remain cooperative and close their socket on timeout or cancellation.
+
 ## [v0.51.1] — 2026-12-04
 
 The Presto stays responsive when DNS stops answering, with refreshed container

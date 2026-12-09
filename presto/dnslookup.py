@@ -144,34 +144,45 @@ async def resolve_ipv4(host, server=None, timeout=3, port=53):
                 for label in current.split("."):
                     query += bytes([len(label)]) + label.encode("ascii")
                 query += b"\x00\x00\x01" + (b"\x80\x01" if multicast else b"\x00\x01")
-                while True:
+
+                async def receive():
+                    while True:
+                        try:
+                            packet, source = stream.recvfrom(4096)
+                        except OSError as exc:
+                            if not _would_block(exc):
+                                raise
+                            await asyncio.sleep(0.02)
+                            continue
+                        # Unrelated traffic must also yield to touch and WDT.
+                        await asyncio.sleep(0)
+                        if source[1] != port or (not multicast and source[0] != server):
+                            continue
+                        answer = _answer(packet, identifier, current, multicast)
+                        if answer is not None:
+                            return answer
+
+                # UDP can lose either the query or its answer while Wi-Fi is
+                # still connected. Retry the same transaction so a late reply
+                # remains valid. The outer deadline bounds all retries/aliases.
+                for attempt in range(3):
+                    while True:
+                        try:
+                            stream.sendto(query, (server, port))
+                            break
+                        except OSError as exc:
+                            if not _would_block(exc):
+                                raise
+                            await asyncio.sleep(0.02)
                     try:
-                        stream.sendto(query, (server, port))
+                        answer = await asyncio.wait_for(receive(), timeout / 3)
                         break
-                    except OSError as exc:
-                        if not _would_block(exc):
+                    except asyncio.TimeoutError:
+                        if attempt == 2:
                             raise
-                        await asyncio.sleep(0.02)
-                while True:
-                    try:
-                        packet, source = stream.recvfrom(4096)
-                    except OSError as exc:
-                        if not _would_block(exc):
-                            raise
-                        await asyncio.sleep(0.02)
-                        continue
-                    # Even a stream of unrelated packets must yield to touch
-                    # and watchdog service, rather than spinning in recvfrom.
-                    await asyncio.sleep(0)
-                    if source[1] != port or (not multicast and source[0] != server):
-                        continue
-                    answer = _answer(packet, identifier, current, multicast)
-                    if answer is None:
-                        continue
-                    if ipv4_address(answer) is not None:
-                        return answer
-                    current = _hostname(answer)
-                    break
+                if ipv4_address(answer) is not None:
+                    return answer
+                current = _hostname(answer)
             raise OSError(-2)
         finally:
             stream.close()

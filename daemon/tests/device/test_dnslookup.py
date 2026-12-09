@@ -99,6 +99,20 @@ class DnsLookupTests(unittest.IsolatedAsyncioTestCase):
         port = await self.server(respond)
         self.assertEqual(await dns.resolve_ipv4("daemon.test", "127.0.0.1", port=port), "127.0.0.1")
 
+    async def test_lost_queries_recover_within_the_original_deadline(self):
+        queries = []
+        def respond(transport, query, address):
+            queries.append(query)
+            if len(queries) == 3:
+                transport.sendto(reply(query), address)
+        port = await self.server(respond)
+        started = asyncio.get_running_loop().time()
+        self.assertEqual(await dns.resolve_ipv4(
+            "daemon.test", "127.0.0.1", timeout=.6, port=port), "127.0.0.1")
+        self.assertEqual(len(queries), 3)
+        self.assertEqual(queries, [queries[0]] * 3)
+        self.assertLess(asyncio.get_running_loop().time() - started, .6)
+
     async def test_missing_dns_yields_and_closes_the_socket(self):
         port = await self.server(lambda *args: None)
         raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -118,6 +132,8 @@ class DnsLookupTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await task
         self.assertGreater(len(ticks), 5)
+        self.assertGreaterEqual(tracked.sendto.call_count, 2)
+        self.assertLessEqual(tracked.sendto.call_count, 3)
         tracked.close.assert_called_once()
         self.assertEqual(raw.fileno(), -1)
 

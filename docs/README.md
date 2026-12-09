@@ -1,6 +1,6 @@
 # Documentation
 
-The **documentation site**, <https://jake1164.github.io/presto-ai-dash/docs/>, is
+The **documentation site**, <https://presto-dash.com/docs/>, is
 where users and contributors read about the product. It is built from `docs/user/`
 only (see `mkdocs.yml`). If something is on the site, it is not repeated here.
 

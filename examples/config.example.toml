@@ -10,7 +10,7 @@
 [daemon]
 # Bind address. Defaults to all interfaces so the Presto can reach it on the
 # LAN. Do NOT port-forward this. See
-# https://jake1164.github.io/presto-ai-dash/docs/guides/securing-a-deployment/
+# https://presto-dash.com/docs/guides/securing-a-deployment/
 host = "0.0.0.0"
 port = 8787
 
@@ -52,7 +52,7 @@ key_file = ""
 
 # --- Alerts ----------------------------------------------------------------
 # These apply to every service. The admin page's Alerts section overrides
-# them; see https://jake1164.github.io/presto-ai-dash/docs/reference/configuration/
+# them; see https://presto-dash.com/docs/reference/configuration/
 
 [alerts]
 # A quota window at this percentage makes the service "near limit" (yellow).

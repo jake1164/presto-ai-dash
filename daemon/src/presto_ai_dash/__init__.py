@@ -4,7 +4,7 @@ A small Python daemon that collects usage and quota readings from AI services,
 stores them in SQLite, and serves an authenticated status payload over HTTP to
 the Presto.
 
-See https://jake1164.github.io/presto-ai-dash/docs/developers/architecture/ for the
+See https://presto-dash.com/docs/developers/architecture/ for the
 shape of the system.
 """
 

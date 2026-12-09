@@ -187,7 +187,7 @@ jobs:
             --exclude-loopback
             --accept '200..=299,429'
             --exclude '<host>'
-            --exclude 'jake1164\.github\.io/presto-ai-dash/$'
+            --exclude 'presto-dash\.com/docs/$'
             --exclude 'demo/app/poster\.png'
             --exclude 'ollama\.com/settings/keys'
             'docs/user/**/*.md'

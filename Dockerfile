@@ -95,6 +95,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # The admin page listens on the loopback address unless DASH_ADMIN_HOST says
 # otherwise. See
-# https://jake1164.github.io/presto-ai-dash/getting-started/install-with-docker/
+# https://presto-dash.com/docs/getting-started/install-with-docker/
 # (source: docs/user/getting-started/install-with-docker.md).
 CMD ["python", "-m", "presto_ai_dash.app", "--admin"]

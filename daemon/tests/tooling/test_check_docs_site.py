@@ -261,6 +261,15 @@ class RepositoryWiringTests(unittest.TestCase):
         self.assertGreaterEqual(workflow.count("docs/overrides/**"), 2)
         self.assertGreaterEqual(workflow.count("tools/check_docs_site.py"), 3)
 
+    def test_the_site_is_published_only_for_a_release_tag_or_a_manual_run(self):
+        workflow = (ROOT / ".github" / "workflows" / "docs.yml").read_text(encoding="utf-8")
+        self.assertIn("- 'v[0-9]+.[0-9]+.[0-9]+'", workflow)
+        self.assertNotIn("v[0-9]+.[0-9]+.[0-9]+-*", workflow)  # no release candidates
+        deploy = workflow[workflow.index("\n  deploy:"):]
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", deploy)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", deploy)
+        self.assertNotIn("github.event_name == 'push' ||", deploy)  # a push to main must not publish
+
     def test_analytics_is_configured_and_the_footer_discloses_it(self):
         config = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
         self.assertRegex(config, r"(?m)^\s+provider:\s*google\s*$")

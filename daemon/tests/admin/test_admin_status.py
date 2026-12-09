@@ -240,6 +240,7 @@ class PageWiringTests(AdminServerBase):
         self.assertLess(html.index(b'id="update-banner"'), html.index(b'id="tablist"'))
         self.assertNotIn(b"tab-status-dot", html, "the dot on the Status tab is gone")
         self.assertLess(html.index(b'id="device-banner"'), html.index(b'id="tablist"'))
+        self.assertLess(html.index(b'id="collector-banner"'), html.index(b'id="tablist"'))
         status, _, script = self.request("/admin.js")
         self.assertIn(b"/api/admin/releases", script)
         # The update banner is shown on the Status tab too; only the device banner
@@ -253,11 +254,32 @@ class PageWiringTests(AdminServerBase):
         start = script.index(b"async function loadRelease")
         self.assertNotIn(b"releases/check", script[start:script.index(b"function tabFromHash")])
 
+    def test_an_old_remote_collector_is_announced_like_an_old_daemon(self):
+        _, _, html = self.request("/")
+        self.assertIn(b'id="collector-banner"', html)
+        _, _, script = self.request("/admin.js")
+        start = script.index(b"function renderUpdateBanner")
+        body = script[start:script.index(b"function applyRelease")]
+        self.assertIn(b'element("collector-banner").hidden = !showCollectors;', body)
+        # Only a collector that reports, on an enabled account, and is behind.
+        start = script.index(b"function outdatedCollectors")
+        picked = script[start:script.index(b"function collectorSignature")]
+        for part in (b"source.enabled", b"collector_seen_at", b'collector_update === "available"'):
+            self.assertIn(part, picked)
+        # The list rebuilds whenever the accounts reload, so the banner follows them.
+        start = script.index(b"function renderList")
+        self.assertIn(b"renderUpdateBanner();", script[start:script.index(b"function buildCard")])
+
+    def test_an_old_collector_links_to_the_update_steps(self):
+        _, _, script = self.request("/admin.js")
+        self.assertIn(b'"collector-update"', script)
+        self.assertEqual(script.count(b'helpLink("collector-update"'), 2)  # the account row and the Status table
+
     def test_an_available_update_is_also_shown_on_the_browser_tab(self):
         status, _, script = self.request("/admin.js")
         self.assertIn(b"Update available", script)
         self.assertIn(b'"/favicon-update.svg"', script)
-        self.assertIn(b"renderTabIndicator(showUpdate)", script)
+        self.assertIn(b"renderTabIndicator(showUpdate || showCollectors)", script)
         status, headers, icon = self.request("/favicon-update.svg")
         self.assertEqual(status, 200)
         self.assertEqual(headers["Content-Type"], "image/svg+xml")

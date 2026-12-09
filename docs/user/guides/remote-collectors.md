@@ -265,7 +265,10 @@ daemon says so, as a chore and never as a fault:
 - the account's row under **Accounts that report remotely** names the computer
   and the two versions;
 - the Status tab's **Remote collectors** table shows the version, and the state
-  becomes **update available**;
+  becomes **update available**, with a link to these steps;
+- a banner above the tabs names the computer, like the one for a new daemon
+  release. **How to update** opens the remote reports settings, and **Dismiss**
+  hides it until another collector falls behind or a newer file is served;
 - the daemon's log gets one line per account and old version each time it
   starts; it is not a Problems entry, because the notice is gone with the
   next report and the Problems list does not take entries back;

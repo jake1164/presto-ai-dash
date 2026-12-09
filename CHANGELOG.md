@@ -8,6 +8,9 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ### Remote collector notice
 
+- The admin page announces an out-of-date remote collector with a banner above
+  every tab, as it does for a new daemon release, and the "update available"
+  state links to the update steps in the documentation.
 - A running `watch` now says when the daemon serves a newer collector file,
   once per version, with what to do. The daemon names its collector version in
   each accepted reply. The collector is now version 4; older copies cannot say

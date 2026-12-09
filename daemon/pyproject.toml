@@ -44,7 +44,7 @@ device = ["mpremote>=1.24,<2"]
 
 [project.urls]
 Homepage = "https://github.com/jake1164/presto-ai-dash"
-Documentation = "https://jake1164.github.io/presto-ai-dash/"
+Documentation = "https://presto-dash.com/docs/"
 Issues = "https://github.com/jake1164/presto-ai-dash/issues"
 Changelog = "https://github.com/jake1164/presto-ai-dash/releases"
 

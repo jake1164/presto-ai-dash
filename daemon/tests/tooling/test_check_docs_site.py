@@ -46,7 +46,7 @@ class HtmlTests(CheckerCase):
             '<a href="https://github.com/x/y">repo</a><a href="//example.org/">protocol relative link</a>'
             '<img src="images/a.png"><img src="data:image/png;base64,AAAA">',
             '<link rel="stylesheet" href="assets/main.css"><script src="assets/bundle.js"></script>'
-            '<link rel="canonical" href="https://jake1164.github.io/presto-ai-dash/">'
+            '<link rel="canonical" href="https://presto-dash.com/docs/">'
             '<link rel="alternate" href="https://example.org/feed"><link rel="icon" href="a.png">')
         self.assertEqual(self.problems(index_html=html), [])
 

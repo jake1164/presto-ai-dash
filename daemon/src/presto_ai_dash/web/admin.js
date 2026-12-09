@@ -57,7 +57,7 @@
   // The documentation site. One base URL and one map: every help link is
   // built from these two, so there is nowhere else to change a link and no
   // URL anywhere else in the page.
-  const DOCS_BASE = "https://jake1164.github.io/presto-ai-dash/";
+  const DOCS_BASE = "https://presto-dash.com/docs/";
   const HELP = {
     "provider-guides": {page: "getting-started/add-the-first-source.md", anchor: "each-source-has-its-own-guide"},
     "troubleshooting": {page: "troubleshooting/stale-readings.md", anchor: "where-to-look-first"},

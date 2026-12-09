@@ -8,7 +8,7 @@
 # host's LAN address). Docker's own firewall rules bypass ufw and firewalld,
 # so on a host with a public interface, set it. The admin page is published on
 # 127.0.0.1 only unless DASH_ADMIN_PUBLISH_ADDRESS in .env says otherwise. See
-# https://jake1164.github.io/presto-ai-dash/getting-started/install-with-docker/
+# https://presto-dash.com/docs/getting-started/install-with-docker/
 # (source: docs/user/getting-started/install-with-docker.md).
 
 services:

@@ -14,7 +14,7 @@ Monitor AI usage, subscription limits, reset times, and service health across yo
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![MicroPython](https://img.shields.io/badge/Device-MicroPython-2b8a73)
 
-[**Website**](https://jake1164.github.io/presto-ai-dash/) · [**Live Demo**](https://jake1164.github.io/presto-ai-dash/demo/) · [**Documentation**](https://jake1164.github.io/presto-ai-dash/docs/) · [**Get Started**](https://jake1164.github.io/presto-ai-dash/docs/getting-started/install-the-daemon/) · [**Request a Source**](https://github.com/jake1164/presto-ai-dash/issues/new/choose) · [**♥ Support**](#support-development)
+[**Website**](https://presto-dash.com/) · [**Live Demo**](https://presto-dash.com/docs/demo/) · [**Documentation**](https://presto-dash.com/docs/) · [**Get Started**](https://presto-dash.com/docs/getting-started/install-the-daemon/) · [**Request a Source**](https://github.com/jake1164/presto-ai-dash/issues/new/choose) · [**♥ Support**](#support-development)
 
 </div>
 
@@ -22,7 +22,7 @@ Monitor AI usage, subscription limits, reset times, and service health across yo
   <img src="docs/user/images/presto-ai-dash-hero.png" width="960" alt="Presto AI Dash on a physical Pimoroni Presto, with subscription quotas, reset countdowns, local AI health, and six supported AI services">
 </p>
 
-Try it in your browser, no Presto needed: [see it running](https://jake1164.github.io/presto-ai-dash/demo/).
+Try it in your browser, no Presto needed: [see it running](https://presto-dash.com/docs/demo/).
 
 ## Your AI usage at a glance
 
@@ -50,7 +50,7 @@ To run Presto AI Dash you need:
 - **A computer or server on your network** to run the daemon (see above).
 - **A 2.4 GHz Wi-Fi network** that both can reach.
 
-Not sure yet? [Try the demo in your browser](https://jake1164.github.io/presto-ai-dash/demo/) first.
+Not sure yet? [Try the demo in your browser](https://presto-dash.com/docs/demo/) first.
 
 Presto AI Dash is an independent project, not made or endorsed by Pimoroni.
 
@@ -58,20 +58,20 @@ Presto AI Dash is an independent project, not made or endorsed by Pimoroni.
 
 <table>
   <tr>
-    <td width="400"><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/claude/"><strong>Claude Code ↗</strong></a><br>Subscription quota &amp; activity, including the VS Code panel</td>
-    <td width="400"><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/codex/"><strong>OpenAI Codex ↗</strong></a><br>Quotas, resets &amp; banked credits</td>
+    <td width="400"><a href="https://presto-dash.com/docs/guides/claude/"><strong>Claude Code ↗</strong></a><br>Subscription quota &amp; activity, including the VS Code panel</td>
+    <td width="400"><a href="https://presto-dash.com/docs/guides/codex/"><strong>OpenAI Codex ↗</strong></a><br>Quotas, resets &amp; banked credits</td>
   </tr>
   <tr>
-    <td><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/opencode-go/"><strong>OpenCode Go ↗</strong></a><br>Subscription limits &amp; resets</td>
-    <td><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/ollama-cloud/"><strong>Ollama Cloud ↗</strong></a><br>Credit balance, quota &amp; rolling activity</td>
+    <td><a href="https://presto-dash.com/docs/guides/opencode-go/"><strong>OpenCode Go ↗</strong></a><br>Subscription limits &amp; resets</td>
+    <td><a href="https://presto-dash.com/docs/guides/ollama-cloud/"><strong>Ollama Cloud ↗</strong></a><br>Credit balance, quota &amp; rolling activity</td>
   </tr>
   <tr>
-    <td><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/ollama/"><strong>Ollama ↗</strong></a><br>Local models &amp; server health</td>
-    <td><a href="https://jake1164.github.io/presto-ai-dash/docs/guides/litellm/"><strong>LiteLLM ↗</strong></a><br>Gateway usage, health &amp; spend</td>
+    <td><a href="https://presto-dash.com/docs/guides/ollama/"><strong>Ollama ↗</strong></a><br>Local models &amp; server health</td>
+    <td><a href="https://presto-dash.com/docs/guides/litellm/"><strong>LiteLLM ↗</strong></a><br>Gateway usage, health &amp; spend</td>
   </tr>
 </table>
 
-Each service links to its metrics, setup, collection method, and limitations. Also see [Source concepts](https://jake1164.github.io/presto-ai-dash/docs/concepts/sources/) and [where quota numbers come from](https://jake1164.github.io/presto-ai-dash/docs/concepts/quotas-and-provenance/).
+Each service links to its metrics, setup, collection method, and limitations. Also see [Source concepts](https://presto-dash.com/docs/concepts/sources/) and [where quota numbers come from](https://presto-dash.com/docs/concepts/quotas-and-provenance/).
 
 ### 🔌 Missing your favorite AI service?
 
@@ -81,13 +81,13 @@ Presto AI Dash is designed to grow. Request a new provider, subscription, or loc
 
 ## Get started
 
-1. [Install the daemon](https://jake1164.github.io/presto-ai-dash/docs/getting-started/install-the-daemon/) or [run it with Docker](https://jake1164.github.io/presto-ai-dash/docs/getting-started/install-with-docker/) **on your computer or server**.
-2. [Add your first source](https://jake1164.github.io/presto-ai-dash/docs/getting-started/add-the-first-source/), or enable **Demo mode** on the admin page's **Settings** tab. It shows six sample accounts, marks them with a DEMO chip, and writes nothing.
-3. [Set up the Presto](https://jake1164.github.io/presto-ai-dash/docs/getting-started/set-up-the-presto/) to connect over Wi-Fi.
+1. [Install the daemon](https://presto-dash.com/docs/getting-started/install-the-daemon/) or [run it with Docker](https://presto-dash.com/docs/getting-started/install-with-docker/) **on your computer or server**.
+2. [Add your first source](https://presto-dash.com/docs/getting-started/add-the-first-source/), or enable **Demo mode** on the admin page's **Settings** tab. It shows six sample accounts, marks them with a DEMO chip, and writes nothing.
+3. [Set up the Presto](https://presto-dash.com/docs/getting-started/set-up-the-presto/) to connect over Wi-Fi.
 
-For Claude and Codex with a Docker daemon, run a [remote collector](https://jake1164.github.io/presto-ai-dash/docs/guides/remote-collectors/) on the computer where you use them. For Claude in the VS Code panel, install the [Claude mod](https://jake1164.github.io/presto-ai-dash/docs/guides/claude/#the-claude-mod-vs-code-panel) with the collector; two computers can report the same account.
+For Claude and Codex with a Docker daemon, run a [remote collector](https://presto-dash.com/docs/guides/remote-collectors/) on the computer where you use them. For Claude in the VS Code panel, install the [Claude mod](https://presto-dash.com/docs/guides/claude/#the-claude-mod-vs-code-panel) with the collector; two computers can report the same account.
 
-For configuration, troubleshooting, security, and detailed limitations, see the [documentation](https://jake1164.github.io/presto-ai-dash/docs/) and [privacy notes](https://jake1164.github.io/presto-ai-dash/docs/privacy/). The app itself sends nothing anywhere; only the documentation website counts page views, with Google Analytics, as the privacy notes explain.
+For configuration, troubleshooting, security, and detailed limitations, see the [documentation](https://presto-dash.com/docs/) and [privacy notes](https://presto-dash.com/docs/privacy/). The app itself sends nothing anywhere; only the documentation website counts page views, with Google Analytics, as the privacy notes explain.
 
 ## Support development
 
@@ -104,6 +104,6 @@ If Presto AI Dash is useful, a **GitHub star** helps others discover it. Sponsor
 
 **Self-hosted software:** [Family Librarian](https://github.com/jake1164/family-librarian) · [M3Undle](https://github.com/Sydney-Elvis/M3Undle)
 
-Developers: [contribution guide](CONTRIBUTING.md) · [running the tests](https://jake1164.github.io/presto-ai-dash/docs/developers/running-the-tests/) · [developer notes](docs/README.md) · [changelog](CHANGELOG.md).
+Developers: [contribution guide](CONTRIBUTING.md) · [running the tests](https://presto-dash.com/docs/developers/running-the-tests/) · [developer notes](docs/README.md) · [changelog](CHANGELOG.md).
 
 MIT licensed. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

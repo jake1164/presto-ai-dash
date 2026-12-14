@@ -75,7 +75,12 @@ def _window_wins(new, old, made_at):
     if old.get("used_percent") is None and new.get("used_percent") is not None:
         return True
     new_reset, old_reset = new.get("resets_at"), old.get("resets_at")
-    if new_reset and old_reset:
+    new_period, old_period = new.get("period_minutes"), old.get("period_minutes")
+    # A slot that now reports a different period (Codex's primary going from a
+    # weekly to a 5h window) is a different window: reset order says nothing
+    # about it, so the later reading wins.
+    same_period = new_period is None or old_period is None or new_period == old_period
+    if same_period and new_reset and old_reset:
         gap = _read_time(new_reset) - _read_time(old_reset)
         if gap > RESET_DRIFT:
             return True

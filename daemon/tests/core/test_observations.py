@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from presto_ai_dash.ingest import ingest
-from presto_ai_dash.storage import Storage
+from presto_ai_dash.storage import Storage, _window_wins
 from admin.test_management import ManagementBase
 
 NOW = datetime(2026, 10, 18, 14, 0, 0, tzinfo=timezone.utc)
@@ -167,6 +167,20 @@ class IngestObservationTests(ManagementBase):
         self.assertEqual(row["collector_host"], "laptop")
         self.assertEqual(row["collector_version"], "1")
         self.assertEqual(datetime.fromisoformat(row["collector_seen_at"]), NOW)
+
+
+class WindowChangesPeriodTests(unittest.TestCase):
+    def test_slot_that_changes_period_is_a_new_window_not_an_older_reset(self):
+        stored = {"period_minutes": 10080, "used_percent": 73.0,
+                  "resets_at": "2026-12-19T12:51:19+00:00",
+                  "observed_at": "2026-12-13T19:00:00+00:00"}
+        now = {"period_minutes": 300, "used_percent": 0.0,
+               "resets_at": "2026-12-14T17:14:07+00:00"}
+        later = datetime(2026, 12, 14, 12, 14, tzinfo=timezone.utc)
+        self.assertTrue(_window_wins(now, stored, later))
+        # The same period still cannot roll back to an earlier window.
+        now["period_minutes"] = 10080
+        self.assertFalse(_window_wins(now, stored, later))
 
 
 if __name__ == "__main__":

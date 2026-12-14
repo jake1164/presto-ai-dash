@@ -40,13 +40,13 @@ To move a Presto to another daemon, or after the Wi-Fi changes, use the same
 Presto needs.
 
 Prefer a container? See the
-[Docker guide](https://jake1164.github.io/presto-ai-dash/getting-started/install-with-docker/).
+[Docker guide](https://presto-dash.com/docs/getting-started/install-with-docker/).
 
 ## Where to go next
 
-- [Documentation](https://jake1164.github.io/presto-ai-dash/)
-- [Install the daemon](https://jake1164.github.io/presto-ai-dash/getting-started/install-the-daemon/)
-- [Set up the Presto](https://jake1164.github.io/presto-ai-dash/getting-started/set-up-the-presto/)
+- [Documentation](https://presto-dash.com/docs/)
+- [Install the daemon](https://presto-dash.com/docs/getting-started/install-the-daemon/)
+- [Set up the Presto](https://presto-dash.com/docs/getting-started/set-up-the-presto/)
 - [Releases and changes](https://github.com/jake1164/presto-ai-dash/releases)
 - [Report a problem or request a source](https://github.com/jake1164/presto-ai-dash/issues)
 

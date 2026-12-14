@@ -1,6 +1,6 @@
 # Documentation
 
-The **documentation site**, <https://jake1164.github.io/presto-ai-dash/docs/>, is
+The **documentation site**, <https://presto-dash.com/docs/>, is
 where users and contributors read about the product. It is built from `docs/user/`
 only (see `mkdocs.yml`). If something is on the site, it is not repeated here.
 
@@ -20,6 +20,12 @@ After the strict MkDocs build, `tools/build_pages_site.py` assembles `build/page
 the product page at the root, the documentation under `docs/`, and redirects for
 the old documentation URLs (including `/demo/`). Both publish as one GitHub Pages
 artifact. The product page is maintained separately in `website/`.
+
+The artifact is published only for a release: when a final version tag
+(`vX.Y.Z`, not a release candidate) is pushed, or when the workflow is run by
+hand from `main` for a fix that cannot wait. A merge to `main` and a pull
+request build and check the site but do not publish it. The `github-pages`
+environment must allow deployments from `v*` tags.
 
 The assembler generates root `sitemap.xml` and `robots.txt` files from the
 indexable HTML in `website/`, using `https://presto-dash.com/`. Each marketing

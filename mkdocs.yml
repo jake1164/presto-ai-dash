@@ -118,7 +118,7 @@ extra_javascript:
 
 nav:
   - Home: index.md
-  - Product Website: https://jake1164.github.io/presto-ai-dash/
+  - Product Website: https://presto-dash.com/
   - See It Running: demo/index.md
   - Getting Started:
       - What Presto AI Dash Does: getting-started/what-it-does.md

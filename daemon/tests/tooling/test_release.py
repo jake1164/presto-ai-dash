@@ -2,9 +2,13 @@
 
 from contextlib import redirect_stderr
 import io
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -178,6 +182,61 @@ class CommandTests(unittest.TestCase):
 
 
 class PublishedFilesTests(unittest.TestCase):
+    def test_manual_retry_builds_the_existing_tag_and_routes_its_package(self):
+        text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", text)
+        self.assertIn("ref: refs/tags/${{ inputs.tag || github.ref_name }}", text)
+        self.assertEqual(text.count("TAG: ${{ inputs.tag || github.ref_name }}"), 3)
+        self.assertIn("group: release-${{ inputs.tag || github.ref_name }}", text)
+        self.assertIn("if: ${{ contains(inputs.tag || github.ref_name, '-') }}", text)
+        self.assertIn("if: ${{ !contains(inputs.tag || github.ref_name, '-') }}", text)
+
+    def test_release_upload_handles_existing_releases_and_propagates_failures(self):
+        bash = shutil.which("bash")
+        if sys.platform == "win32":
+            git = shutil.which("git")
+            bash = str(Path(git).parent.parent / "bin" / "bash.exe") if git else None
+        if not bash or not Path(bash).is_file():
+            self.skipTest("Bash is needed to exercise the release workflow's shell step")
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Attach files to the GitHub Release\n", 1)[1]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1].split("\n  # A pre-release", 1)[0])
+        # Run the actual workflow script against a fake CLI: no GitHub calls.
+        fake_gh = '''
+gh() {
+  if [[ "$1 $2" == "release view" ]]; then return "$VIEW_STATUS"; fi
+  printf '%s\\n' "$*"
+  return "$PUBLISH_STATUS"
+}
+'''
+        cases = ((0, 0, "v0.51.1", "upload"),
+                 (1, 0, "v0.51.1", "create"),
+                 (1, 0, "v0.51.1-rc1", "create"),
+                 (0, 7, "v0.51.1", "upload"),
+                 (1, 7, "v0.51.1", "create"))
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder) / "dist"
+            dist.mkdir()
+            (dist / "package.whl").touch()
+            for view_status, publish_status, tag, action in cases:
+                with self.subTest(view_status=view_status, publish_status=publish_status, tag=tag):
+                    result = subprocess.run(
+                        [bash, "-e", "-c", fake_gh + script], cwd=folder,
+                        env={**os.environ, "TAG": tag, "GITHUB_REPOSITORY": "owner/repo",
+                             "VIEW_STATUS": str(view_status), "PUBLISH_STATUS": str(publish_status)},
+                        capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, publish_status, result.stderr)
+                    self.assertIn("release %s %s dist/package.whl compose.yaml .env.example" %
+                                  (action, tag), result.stdout)
+                    if action == "upload":
+                        self.assertIn("--clobber", result.stdout)
+                        self.assertNotIn("--generate-notes", result.stdout)
+                        self.assertNotIn("release create", result.stdout)
+                    else:
+                        self.assertIn("--verify-tag", result.stdout)
+                        self.assertIn("--generate-notes", result.stdout)
+                        self.assertEqual("--prerelease" in result.stdout, "-" in tag)
+
     def test_the_workflow_runs_on_version_tags_and_keeps_latest_for_full_releases(self):
         text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("tags:", text)

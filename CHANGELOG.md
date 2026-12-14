@@ -4,6 +4,109 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## [v0.52.1] — 2026-12-14
+
+A Codex reading no longer gets stuck on an old window.
+
+### Fixes
+
+- Codex showed a reading many hours old ("last known 16h58m ago", and
+  "Weekly 73% / Weekly 73%") while its collector kept sending fresh ones. When
+  a quota slot began reporting a different period (Codex's first window going
+  from a weekly one to a 5-hour one), the daemon took the new window's earlier
+  reset time as proof it was an older reading and discarded it every time. A
+  slot that changes period is now treated as a new window, and the later
+  reading wins. A window of the same period still cannot roll back to an
+  earlier one.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.52.1
+ghcr.io/jake1164/presto-ai-dash:latest
+```
+
+
+## [v0.52.0] — 2026-12-09
+
+The Presto no longer greys out when a single DNS query is lost, and the
+documentation now lives at its own address.
+
+### Remote collector notice
+
+- The admin page announces an out-of-date remote collector with a banner above
+  every tab, as it does for a new daemon release, and the "update available"
+  state links to the update steps in the documentation.
+- A running `watch` now says when the daemon serves a newer collector file,
+  once per version, with what to do. The daemon names its collector version in
+  each accepted reply. The collector is now version 4; older copies cannot say
+  this and keep the daemon-side notices.
+- An out-of-date remote collector no longer adds a Problems entry. The entry
+  stayed until the daemon restarted, even after the collector was updated. The
+  account row, the Status tab and the Presto card still show the notice, and
+  they clear with the next current report.
+
+### Presto network recovery
+
+- Retry lost DNS queries within the existing three-second lookup deadline.
+  Previously, one missing query or reply failed the refresh and greyed out
+  the screen until the next poll, even while Wi-Fi remained connected.
+  Retries remain cooperative and close their socket on timeout or cancellation.
+
+### Documentation address
+
+- The website and documentation moved to `https://presto-dash.com/` (the
+  documentation is at `https://presto-dash.com/docs/`). The admin page's help
+  links, the README, the example configuration, the Docker files and the
+  documentation navigation now point there instead of the old
+  `jake1164.github.io/presto-ai-dash` address.
+- The documentation site is now published only when a release tag is pushed
+  (or by a manual run from `main`), so the live pages describe what you can
+  install rather than unreleased work.
+
+### Release process
+
+- The release workflow can be re-run by hand for an existing version tag, and
+  it attaches the builds to a GitHub Release that was already created from
+  that tag instead of failing.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.52.0
+ghcr.io/jake1164/presto-ai-dash:latest
+```
+
+## [v0.51.1] — 2026-12-04
+
+The Presto stays responsive when DNS stops answering, with refreshed container
+and documentation dependencies.
+
+### Presto responsiveness
+
+- Fixed a Presto return to the carousel when a hostname lookup stalls. Device
+  DNS requests now yield to the screen and watchdog, time out, and release
+  their sockets; status polling and update downloads retain the original HTTP
+  host and TLS certificate name. A small reset record also identifies the
+  operation interrupted by a watchdog timeout without writing to flash.
+
+### Dependencies
+
+- Refreshed the pinned Python 3.15 / Alpine 3.24 base image in both Docker
+  build stages.
+- Updated the container's `packaging` dependency from 26.3 to 26.4.
+- Updated the documentation theme, `mkdocs-material`, from 9.8.0 to 9.8.1.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.51.1
+ghcr.io/jake1164/presto-ai-dash:latest
+```
+
 ## [v0.51.0] — 2026-11-10
 
 Claude's quota now stays current from the VS Code panel, and two computers can report the same Claude account.

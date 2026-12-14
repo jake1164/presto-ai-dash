@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 from . import clock_proof
 from . import demo
+from .collectors import served_version
 from .dashboard import build_status_payload, lazy_cards
 from .device_app import FILE_PATH as DEVICE_FILE_PATTERN
 from .device_app import MANIFEST_PATH as DEVICE_APP_MANIFEST_PATH
@@ -26,6 +27,8 @@ from .ingest import ingest as store_observation
 log = logging.getLogger(__name__)
 STATUS_PATH = "/api/v1/status"
 INGEST_PATH = "/api/v1/ingest"
+# Sent on an accepted report: the version of the collector file this daemon serves.
+COLLECTOR_LATEST_HEADER = "X-Presto-Collector-Latest"
 # The container's health check. It says one thing and nothing else: that the
 # daemon is alive. No token, no data, no version, no source names.
 HEALTH_PATH = "/healthz"
@@ -679,6 +682,9 @@ def make_handler(storage, shared_token, source_ids=None, status_provider=None,
                 return
             log.debug("ingest accepted for instance %s", instance_id)
             self.send_response(204)
+            # The version of the collector this daemon serves, so a watching
+            # collector can tell its own copy is old. Older collectors ignore it.
+            self.send_header(COLLECTOR_LATEST_HEADER, served_version())
             self.end_headers()
 
         def _set_alert(self, instance_id):

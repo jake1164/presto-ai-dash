@@ -38,7 +38,7 @@ from urllib.request import urlopen
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADMIN_JS = os.path.join(REPO_ROOT, "daemon", "src", "presto_ai_dash", "web", "admin.js")
-DOCS_BASE = "https://jake1164.github.io/presto-ai-dash/"
+DOCS_BASE = "https://presto-dash.com/docs/"
 ADMIN_TOKEN = "throwaway-admin-token-0001"
 SHARED_TOKEN = "throwaway-shared-token-0002"
 

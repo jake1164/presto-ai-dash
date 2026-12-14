@@ -444,6 +444,29 @@ class StatusClient(object):
         # says what went wrong before it. Both are the header's own values.
         self.last_error = None
         self.last_stage = None
+        self.progress = None
+        self.address_resolver = None
+
+    async def _address(self):
+        if self.address_resolver is None:
+            return self.host
+        return await self.address_resolver(self.host)
+
+    def _progress(self, stage):
+        if self.progress is not None:
+            try:
+                self.progress(stage)
+            except Exception:
+                pass
+
+    def _set_stage(self, stage):
+        self.stage = stage
+        self._progress("net_" + stage)
+
+    def _collect(self):
+        self._progress("gc")
+        _collect()
+        self._progress("net_" + self.stage)
 
     @property
     def url(self):
@@ -602,7 +625,7 @@ class StatusClient(object):
             # and MicroPython leaves that socket open until a collection runs.
             # Measured: five timed-out connects exhaust the socket pool, and
             # every later one fails with ENOMEM until a collection frees them.
-            _collect()
+            self._collect()
             self._note_failure(exc)
             error = NetworkUnavailable("cannot reach daemon")
             error.reason = describe_error(exc, self.stage)
@@ -611,7 +634,7 @@ class StatusClient(object):
     async def _fetch_stream(self, path=None, limit=STATUS_RESPONSE_LIMIT):
         import asyncio
         writer = None
-        self.stage = "conn"
+        self._set_stage("conn")
         self.received = 0
         try:
             path = path if path is not None else self.path
@@ -621,13 +644,17 @@ class StatusClient(object):
             if any(char in str(value) for value in (self.host, self.token, path)
                    for char in ("\r", "\n")):
                 raise StatusError("invalid connection settings")
-            reader, writer = await asyncio.open_connection(self.host, self.port)
+            # Header diagnostics also probe native hardware. Restore conn
+            # immediately before open_connection's blocking DNS resolution.
+            address = await self._address()
+            self._progress("net_conn")
+            reader, writer = await asyncio.open_connection(address, self.port)
             request = ("GET %s HTTP/1.1\r\nHost: %s:%s\r\n%sConnection: close\r\n\r\n" %
                        (path, self.host, self.port, request_headers(headers)))
-            self.stage = "send"
+            self._set_stage("send")
             writer.write(request.encode("utf-8"))
             await writer.drain()
-            self.stage = "head"
+            self._set_stage("head")
 
             header = b""
             while b"\r\n\r\n" not in header:
@@ -657,7 +684,7 @@ class StatusClient(object):
                 raise StatusError("daemon returned HTTP %s" % status)
             if not 0 <= length <= limit or b"transfer-encoding" in headers:
                 raise StatusError("unsupported response size or framing")
-            self.stage = "body"
+            self._set_stage("body")
             self.received = len(body)
             while len(body) < length:
                 chunk = await reader.read(min(1024, length - len(body)))
@@ -671,12 +698,13 @@ class StatusClient(object):
                 text = body.decode("utf-8")
             except UnicodeError:
                 raise StatusError("response was not UTF-8")
-            self.stage = "parse"
+            self._set_stage("parse")
             body = header = None
-            _collect()
+            self._collect()
             return parse_payload(text)
         finally:
             if writer is not None:
+                self._progress("close")
                 try:
                     writer.close()
                     await writer.wait_closed()
@@ -708,7 +736,7 @@ class StatusClient(object):
             # and MicroPython leaves that socket open until a collection runs.
             # Measured: five timed-out connects exhaust the socket pool, and
             # every later one fails with ENOMEM until a collection frees them.
-            _collect()
+            self._collect()
             self._note_failure(exc)
             error = NetworkUnavailable("cannot reach daemon")
             error.reason = describe_error(exc, self.stage)
@@ -717,7 +745,7 @@ class StatusClient(object):
     async def _post_alert_stream(self, service, enabled):
         import asyncio
         writer = None
-        self.stage = "conn"
+        self._set_stage("conn")
         self.received = 0
         identifier = safe_service_id(service)
         if identifier is None:
@@ -731,16 +759,18 @@ class StatusClient(object):
                    for char in ("\r", "\n")):
                 raise StatusError("invalid connection settings")
             body = json.dumps({"enabled": enabled})
-            reader, writer = await asyncio.open_connection(self.host, self.port)
+            address = await self._address()
+            self._progress("net_conn")
+            reader, writer = await asyncio.open_connection(address, self.port)
             request = ("POST %s HTTP/1.1\r\nHost: %s:%s\r\n%s"
                        "Content-Type: application/json\r\n"
                        "Content-Length: %d\r\nConnection: close\r\n\r\n%s" %
                        (path, self.host, self.port, request_headers(headers),
                         len(body), body))
-            self.stage = "send"
+            self._set_stage("send")
             writer.write(request.encode("utf-8"))
             await writer.drain()
-            self.stage = "head"
+            self._set_stage("head")
 
             header = b""
             while b"\r\n\r\n" not in header:
@@ -770,7 +800,7 @@ class StatusClient(object):
                 raise StatusError("daemon returned HTTP %s" % status)
             if not 0 <= length <= ALERT_RESPONSE_LIMIT or b"transfer-encoding" in response_headers:
                 raise StatusError("unsupported response size or framing")
-            self.stage = "body"
+            self._set_stage("body")
             self.received = len(body_bytes)
             while len(body_bytes) < length:
                 chunk = await reader.read(min(512, length - len(body_bytes)))
@@ -784,12 +814,13 @@ class StatusClient(object):
                 text = body_bytes.decode("utf-8")
             except UnicodeError:
                 raise StatusError("response was not UTF-8")
-            self.stage = "parse"
+            self._set_stage("parse")
             body_bytes = header = None
-            _collect()
+            self._collect()
             return parse_payload(text)
         finally:
             if writer is not None:
+                self._progress("close")
                 try:
                     writer.close()
                     await writer.wait_closed()

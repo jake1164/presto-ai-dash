@@ -126,7 +126,7 @@ running daemon's own app, one file per request.
 | Code | Meaning |
 | --- | --- |
 | `200` | The payload |
-| `204` | The ingest route accepted a report |
+| `204` | The ingest route accepted a report. The `X-Presto-Collector-Latest` header names the collector version the daemon serves |
 | `400` | A malformed body, a bad `Content-Length`, or a chunked body, which the daemon does not accept |
 | `401` | Missing or wrong token |
 | `404` | Unknown path, a disabled ingest route, or an unknown card |

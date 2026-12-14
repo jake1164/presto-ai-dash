@@ -131,7 +131,7 @@ A failure is a `400` and nothing is stored.
 
 | Code | Meaning |
 | --- | --- |
-| `204` | Accepted |
+| `204` | Accepted. The `X-Presto-Collector-Latest` header names the version of the Presto collector file this daemon serves; a collector of your own can ignore it |
 | `400` | Invalid. Nothing was stored |
 | `401` | The token is wrong or revoked |
 | `404` | Ingest is off. The route does not reveal itself |

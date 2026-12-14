@@ -23,7 +23,7 @@ ADMIN_HTML = os.path.join(REPO_ROOT, "daemon", "src", "presto_ai_dash", "web", "
 ADMIN_CSS = os.path.join(REPO_ROOT, "daemon", "src", "presto_ai_dash", "web", "admin.css")
 
 # The base URL of the documentation site. It is written once, in admin.js.
-DOCS_BASE = "https://jake1164.github.io/presto-ai-dash/"
+DOCS_BASE = "https://presto-dash.com/docs/"
 
 
 def slugify(text):

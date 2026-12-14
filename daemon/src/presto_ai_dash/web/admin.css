@@ -261,5 +261,5 @@ main > .panel { min-width: 0; }
 .commands li { margin: 2px 0; }
 
 /* An update is available: the banner above the tabs. */
-#update-banner button, #device-banner button { font: inherit; margin-left: 10px; background: #3a2f22;
+#update-banner button, #collector-banner button, #device-banner button { font: inherit; margin-left: 10px; background: #3a2f22;
   color: #fcd34d; border: 1px solid #8a6a3a; min-height: 36px; }

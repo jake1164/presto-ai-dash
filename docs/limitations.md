@@ -23,7 +23,7 @@ HTTP tests use localhost. The Presto is not. These need the physical board:
 PSL (`tools/presto_preview/`) runs the real `main.py` and `ui.py` against an
 emulated 240x240 display with the firmware's own bitmap fonts, so layout, text
 fit and gestures are checked. It does not show sound, LEDs, memory use or
-non-ASCII text. See [The preview and the device sync](https://jake1164.github.io/presto-ai-dash/docs/developers/preview-and-device/).
+non-ASCII text. See [The preview and the device sync](https://presto-dash.com/docs/developers/preview-and-device/).
 
 The mitigation is structural. Everything decidable without hardware lives in
 modules that are unit-tested on the host (`cards.py`, `gestures.py`, `alerts.py`,

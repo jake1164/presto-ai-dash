@@ -28,7 +28,7 @@ def release_sockets():
 
 
 class Transport:
-    def __init__(self, host, port, hostname, ca, token, timeout=3):
+    def __init__(self, host, port, hostname, ca, token, timeout=3, resolver=None):
         # The browser demo imports every shared module but has no sockets.
         # Hardware networking is needed only for an explicitly enabled profile.
         import socket
@@ -42,6 +42,7 @@ class Transport:
             raise ValueError("invalid OTA endpoint")
         self.host, self.port, self.hostname = host, port, hostname
         self.token, self.timeout = token, timeout
+        self.resolver = resolver
         self._socket = socket
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         # MicroPython has no ssl.TLSVersion; its Mbed TLS 3.x has no TLS 1.0
@@ -144,7 +145,8 @@ class Transport:
         writer = None
         try:
             print('AI Dash: update TLS connect')
-            reader, writer = await asyncio.open_connection(self.host, self.port,
+            address = await self.resolver(self.host) if self.resolver is not None else self.host
+            reader, writer = await asyncio.open_connection(address, self.port,
                 ssl=self.context, server_hostname=self.hostname)
             print('AI Dash: update TLS connected')
             writer.write(("GET %s HTTP/1.0\r\nHost: %s\r\nAuthorization: Bearer %s\r\n"
@@ -297,6 +299,7 @@ def configure(app, path=PROFILE):
                 return
             token = acceptance["token"]
         transport = Transport(profile["host"], profile["port"], profile["hostname"], ca, token)
+        transport.resolver = getattr(app.client, "address_resolver", None)
         runtime = sys.modules.get("machine")
         firmware = {"sha256": True, "rename": callable(getattr(os, "rename", None)),
                     "statvfs": callable(getattr(os, "statvfs", None)),

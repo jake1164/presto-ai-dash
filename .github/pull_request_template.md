@@ -25,4 +25,4 @@
 - [ ] Stated which real provider plans/hosts were tested, or clearly marked live validation as pending.
 
 See [CONTRIBUTING.md](https://github.com/jake1164/presto-ai-dash/blob/main/CONTRIBUTING.md) and the
-[source development guide](https://jake1164.github.io/presto-ai-dash/developers/how-a-source-works/).
+[source development guide](https://presto-dash.com/docs/developers/how-a-source-works/).

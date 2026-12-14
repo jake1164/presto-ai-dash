@@ -10,6 +10,7 @@ Monitor AI usage, subscription limits, reset times, and service health across yo
 
 **No windows. No screen clutter. Just the information you need.**
 
+[![Release](https://badgen.net/github/release/jake1164/presto-ai-dash?icon=github)](https://github.com/jake1164/presto-ai-dash/releases/latest)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![MicroPython](https://img.shields.io/badge/Device-MicroPython-2b8a73)

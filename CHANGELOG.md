@@ -4,6 +4,30 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## [v0.52.1] — 2026-12-14
+
+A Codex reading no longer gets stuck on an old window.
+
+### Fixes
+
+- Codex showed a reading many hours old ("last known 16h58m ago", and
+  "Weekly 73% / Weekly 73%") while its collector kept sending fresh ones. When
+  a quota slot began reporting a different period (Codex's first window going
+  from a weekly one to a 5-hour one), the daemon took the new window's earlier
+  reset time as proof it was an older reading and discarded it every time. A
+  slot that changes period is now treated as a new window, and the later
+  reading wins. A window of the same period still cannot roll back to an
+  earlier one.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.52.1
+ghcr.io/jake1164/presto-ai-dash:latest
+```
+
+
 ## [v0.52.0] — 2026-12-09
 
 The Presto no longer greys out when a single DNS query is lost, and the

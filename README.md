@@ -80,6 +80,12 @@ Presto AI Dash is designed to grow. Request a new provider, subscription, or loc
 
 [**💡 Request a Source →**](https://github.com/jake1164/presto-ai-dash/issues/new/choose) &nbsp;&nbsp; [**🔧 Contribute a Source →**](CONTRIBUTING.md)
 
+## Scope
+
+Presto AI Dash is a small desk display for AI usage, built for the Presto first. If a feature does not help at a glance, it belongs somewhere else. It is not an AI observability platform.
+
+It only observes: it reads documented usage and limit data and never acts on a provider account. Not planned: logo packs, a plugin marketplace, invoicing or chargeback, a cloud dashboard or accounts, and anything that scrapes credentials or private CLI state.
+
 ## Get started
 
 1. [Install the daemon](https://presto-dash.com/docs/getting-started/install-the-daemon/) or [run it with Docker](https://presto-dash.com/docs/getting-started/install-with-docker/) **on your computer or server**.

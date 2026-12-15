@@ -6,7 +6,7 @@
 
 The only module in this app that imports ``presto`` or ``machine``. Everything
 else (cards, gestures, alerts, net, ui) is pure Python and is unit-tested on a
-development machine. See docs/limitations.md for what cannot be automated.
+development machine. Hardware behaviour needs the device itself.
 
 The app polls the daemon over the LAN with the shared token. Sample data has
 no place on the device: the demo is served by the daemon (see demo.py there),

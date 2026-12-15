@@ -8,6 +8,7 @@ dist/
 venv/
 # Documentation site and browser-check environments (mkdocs; Playwright).
 .venv-*/
+tmp/
 
 # The Presto app copied into the package at release time (tools/build_release.py)
 daemon/src/presto_ai_dash/presto_app/

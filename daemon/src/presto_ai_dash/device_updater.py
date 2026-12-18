@@ -74,20 +74,23 @@ def _new_id(seed):
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:32]
 
 
-def permit(attempt, target):
+def permit(attempt, target, target_build=None):
     """The ``start_update`` command for one persisted attempt.
 
     It is derived from the stored row every time, so a repeated poll returns
     the same permit rather than a new one, and the manifest route cannot be
     pointed anywhere but this daemon's own bundle.
     """
-    return {"id": attempt["command_id"], "kind": "start_update",
+    command = {"id": attempt["command_id"], "kind": "start_update",
             "generation": attempt["generation_id"],
             "attempt": attempt["attempt_id"],
             "attempt_no": int(attempt["attempt_no"]),
             "target_scheme": protocol.SCHEME_SLOT,
             "target_revision": target,
             "manifest_path": "/api/v1/device-app/manifest"}
+    if target_build is not None:
+        command["target_build"] = target_build
+    return command
 
 
 class Outcome(object):
@@ -201,7 +204,16 @@ class OtaUpdater(object):
         if device is None:
             outcome.state, outcome.reason = "unknown", "revision_uncomparable"
             return outcome
-        if "ota-v1" not in (report.get("caps") or []):
+        order = protocol.compare_builds(report, identity)
+        if report.get("revision") == target or order != -1:
+            current = report.get("revision") == target or order in (0, 1)
+            outcome.state = "current" if current else "unknown"
+            outcome.reason = None if current else "revision_uncomparable"
+            if budget is not None and budget["status"] == "active":
+                outcome.budget = dict(budget, status="superseded", updated_at=stamp(now))
+                outcome.changed = True
+            return outcome
+        if not any(cap in (report.get("caps") or []) for cap in ("ota-v1", "ota-v2")):
             # The device cannot run an update, so an impossible one is not
             # left pending: it asks for USB.
             outcome.state, outcome.reason, outcome.attention = \
@@ -230,9 +242,9 @@ class OtaUpdater(object):
             # first; issuing another attempt would stack activations.
             outcome.state, outcome.reason = "updating", None
             return outcome
-        return self._issue(device, identity, budget, target, now, outcome)
+        return self._issue(device, report, identity, budget, target, now, outcome)
 
-    def _issue(self, device, identity, budget, target, now, outcome):
+    def _issue(self, device, report, identity, budget, target, now, outcome):
         """Create (or reuse) the budget and persist the permit before returning."""
         attempt_no = 1
         if budget is None:
@@ -264,7 +276,8 @@ class OtaUpdater(object):
         outcome.attempt = attempt
         outcome.changed = True
         outcome.state, outcome.reason = "updating", None
-        outcome.command = permit(attempt, target)
+        target_build = identity.get("build") if "ota-v2" in report.get("caps", []) else None
+        outcome.command = permit(attempt, target, target_build)
         return outcome
 
     def _advance_attempt(self, device, report, identity, budget, attempt, phase,
@@ -357,7 +370,21 @@ class OtaUpdater(object):
             # The permit has not been acknowledged yet: send it again rather
             # than minting a second one, so a lost reply or a reset resumes the
             # same attempt with the same budget.
-            outcome.command = permit(attempt, identity["revision"])
+            order = protocol.compare_builds(report, identity)
+            if equal or order != -1:
+                # A USB install can move past a previously queued update.
+                # Cancel it before it can replace that app with an older one.
+                outcome.attempt = dict(attempt, status="cancelled", finished_at=stamp(now),
+                                       recovery="target_changed")
+                if budget is not None:
+                    outcome.budget = dict(budget, status="superseded", updated_at=stamp(now))
+                outcome.changed = True
+                current = equal or order in (0, 1)
+                outcome.state = "current" if current else "unknown"
+                outcome.reason = None if current else "revision_uncomparable"
+                return outcome
+            target_build = identity.get("build") if "ota-v2" in report.get("caps", []) else None
+            outcome.command = permit(attempt, identity["revision"], target_build)
             outcome.state, outcome.reason = "updating", None
             return outcome
 

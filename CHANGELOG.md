@@ -4,6 +4,30 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## [v0.52.2] — 2026-12-18
+
+The Presto attempts to recover a stuck Wi-Fi connection, and automatic app
+updates preserve newer builds.
+
+### Fixes
+
+- When the Presto reports Wi-Fi is connected but three consecutive daemon
+  polls fail at the network layer, it cycles the Wi-Fi interface and rejoins.
+  Further recovery attempts are rate-limited during a prolonged outage.
+- App updates now require a known older app build. The daemon keeps equal,
+  newer and unrecognised builds in place while continuing to offer updates to
+  recognised older releases. The Presto also rejects update commands from
+  older daemons that do not identify a newer target build.
+
+**Install**
+
+```text
+pipx upgrade presto-ai-dash
+ghcr.io/jake1164/presto-ai-dash:0.52.2
+ghcr.io/jake1164/presto-ai-dash:latest
+```
+
+
 ## [v0.52.1] — 2026-12-14
 
 A Codex reading no longer gets stuck on an old window.

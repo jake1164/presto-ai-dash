@@ -25,6 +25,9 @@ import os
 
 # The lifecycle protocol version this app speaks.
 PROTOCOL_VERSION = 1
+# Monotonic version of the public app. Increment for each new app build that
+# should be offered over the air. A different hash at the same build is kept.
+APP_BUILD = 1
 # The revision scheme of the current fixed-path installation.
 SCHEME = "legacy-v1"
 # The scheme a dashboard running from an A/B slot reports. The two hash
@@ -333,6 +336,13 @@ def _device_lines(lifecycle):
         return ATTENTION_LINES
     if not isinstance(reason, str):
         return None
+    reported = lifecycle.get("reported")
+    if (reason == "usb_update_required" and isinstance(reported, dict)
+            and reported.get("scheme") == SCHEME_SLOT):
+        expected = lifecycle.get("expected") or {}
+        build = expected.get("build") if isinstance(expected, dict) else None
+        if type(build) is not int or not APP_BUILD < build <= MAX_COUNTER:
+            return None
     return REASON_TEXT.get(reason)
 
 

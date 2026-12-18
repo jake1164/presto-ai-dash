@@ -511,6 +511,52 @@ class DevicePollingTests(unittest.IsolatedAsyncioTestCase):
         self.device.wifi.connect.return_value = True
         self.assertTrue(await self.app.poll_once())
 
+    async def test_stuck_association_is_rejoined_after_repeated_transport_failures(self):
+        self.app._reset_wifi = AsyncMock()
+        self.assertTrue(await self.app.poll_once())
+        self.app.client.fetch_async.side_effect = NetworkUnavailable('unreachable')
+        for _ in range(self.module.WIFI_RECOVERY_FAILURES):
+            self.assertFalse(await self.app.poll_once())
+        self.app._reset_wifi.assert_not_awaited()
+        self.device.wifi.connect.assert_not_awaited()
+
+        self.app.client.fetch_async.side_effect = None
+        self.assertTrue(await self.app.poll_once())
+        self.app._reset_wifi.assert_awaited_once()
+        self.device.wifi.connect.assert_awaited_once_with(timeout=10, retries=1)
+        self.assertEqual(self.app.wifi_drops, 1)
+        self.assertEqual(self.app.fail_count, 0)
+        self.assertIsNone(self.app.connection_error)
+
+    async def test_wifi_rejoin_is_rate_limited_until_a_good_poll(self):
+        self.app._reset_wifi = AsyncMock()
+        self.app.client.fetch_async.side_effect = NetworkUnavailable('unreachable')
+        for _ in range(self.module.WIFI_RECOVERY_FAILURES * 3):
+            self.assertFalse(await self.app.poll_once())
+        self.app._reset_wifi.assert_awaited_once()
+        with patch.object(self.module, '_now_ms', return_value=self.module.WIFI_RECOVERY_COOLDOWN_MS):
+            self.assertFalse(await self.app.poll_once())
+            self.assertEqual(self.app._reset_wifi.await_count, 2)
+            self.app.client.fetch_async.side_effect = None
+            self.assertTrue(await self.app.poll_once())
+            self.app.client.fetch_async.side_effect = NetworkUnavailable('unreachable')
+            for _ in range(self.module.WIFI_RECOVERY_FAILURES + 1):
+                self.assertFalse(await self.app.poll_once())
+        self.assertEqual(self.app._reset_wifi.await_count, 3)
+
+    async def test_daemon_response_breaks_transport_failure_streak(self):
+        self.app._reset_wifi = AsyncMock()
+        self.app.client.fetch_async.side_effect = NetworkUnavailable('unreachable')
+        for _ in range(self.module.WIFI_RECOVERY_FAILURES - 1):
+            self.assertFalse(await self.app.poll_once())
+        self.app.client.fetch_async.side_effect = Unauthorised('wrong token')
+        for _ in range(self.module.WIFI_RECOVERY_FAILURES + 1):
+            self.assertFalse(await self.app.poll_once())
+        self.app.client.fetch_async.side_effect = NetworkUnavailable('unreachable')
+        self.assertFalse(await self.app.poll_once())
+        self.assertFalse(await self.app.poll_once())
+        self.app._reset_wifi.assert_not_awaited()
+
     async def test_more_instances_scroll_and_removed_instances_clamp_scroll(self):
         self.app.client.fetch_async.return_value = self.payload(5)
         await self.app.poll_once()

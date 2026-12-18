@@ -69,6 +69,12 @@ ALERT_MESSAGE_MS = 4000
 # The messages are drawn in the detail line's font, which fits 34 characters.
 ALERT_MESSAGE_MAX = 34
 
+# A radio can report that it is associated even when no packets get through.
+# Give ordinary retries a chance first, then limit forced reassociations during
+# a prolonged daemon or network outage.
+WIFI_RECOVERY_FAILURES = 3
+WIFI_RECOVERY_COOLDOWN_MS = 180000
+
 # Set by the bootstrap (``presto/bootstrap/boot.py``) when this app runs from an
 # A/B slot: the durable journal and this start's context. It stays None for the
 # legacy launcher, which has neither a slot nor a journal, so an old install
@@ -460,6 +466,8 @@ class App(object):
         # recovers on its next poll must show STALE, not take the screen away.
         self.failed_polls = 0
         self.wifi_drops = 0
+        self._link_failures = 0
+        self._wifi_recovery_at = None
         self.started_at = None
         self._last_screen = None
         # The shared bottom-right indicator: what the daemon says this device
@@ -726,12 +734,37 @@ class App(object):
             changed = True
         return changed
 
+    async def _reset_wifi(self):
+        """Clear a stuck association before using the normal firmware join."""
+        if sys.implementation.name == "micropython":
+            import network
+            wlan = network.WLAN(network.STA_IF)
+            wlan.active(False)
+            try:
+                await asyncio.sleep(0.25)
+            finally:
+                wlan.active(True)
+
     async def poll_once(self):
         """Reconnect when needed and accept only a usable authenticated payload."""
         try:
             _progress("wifi")
-            if not self.presto.wifi.isconnected():
+            connected = self.presto.wifi.isconnected()
+            now = self.uptime.ms()
+            rejoin = (connected and self._link_failures >= WIFI_RECOVERY_FAILURES
+                      and (self._wifi_recovery_at is None or
+                           now - self._wifi_recovery_at >= WIFI_RECOVERY_COOLDOWN_MS)
+                      and self._transfer is None and self._ota_prepare_task is None
+                      and not self.alert_inflight and not self.card_pending)
+            if not connected or rejoin:
                 self.wifi_drops += 1
+                if rejoin:
+                    self._wifi_recovery_at = now
+                    print("AI Dash: rejoining Wi-Fi after %d failed polls" %
+                          self._link_failures)
+                self._link_failures = 0
+                if rejoin:
+                    await self._reset_wifi()
                 # The carousel runs us from /ai_dash_files. Firmware Wi-Fi
                 # imports root /secrets.py lazily when (re)connecting.
                 if "/" not in sys.path:
@@ -747,11 +780,14 @@ class App(object):
             return False
         try:
             payload = await self.client.fetch_async()
+            self._link_failures = 0
+            self._wifi_recovery_at = None
             _progress("payload")
             _, error = parse_cards(payload)
             if error:
                 raise StatusError("invalid cards")
         except Unauthorised:
+            self._link_failures = 0
             self.fail_total += 1
             self._poll_failed("Unauthorised", "Check shared token", immediate=True)
             return False
@@ -759,10 +795,12 @@ class App(object):
             # Retain recent valid readings during a failed refresh, as for a
             # connection interruption. Never replace them with invalid data.
             self.fail_total += 1
+            self._link_failures = 0
             print("AI Dash: rejected refresh: %s" % exc)
             self._poll_failed("Bad data", str(exc))
             return False
         except NetworkUnavailable as exc:
+            self._link_failures += 1
             reason = getattr(exc, "reason", None) or "no reason"
             self._note_failure(reason)
             self._poll_failed("Daemon offline", reason)
@@ -856,11 +894,14 @@ class App(object):
         if not self.device_id:
             return None
         self.seq += 1
+        caps = ["app-build:%d" % lifecycle.APP_BUILD]
+        if self.ota is not None and self.ota.readiness() is None:
+            caps.append("ota-v2")
         text = lifecycle.build(self.device_id, self.boot, self.seq,
                                current_revision_hex(),
                                bootstrap=self.bootstrap, slot=self.slot,
                                boot_confirmed=self.boot_confirmed,
-                               caps=["ota-v1"] if self.ota is not None and self.ota.readiness() is None else [],
+                               caps=caps,
                                scheme=self.app_scheme,
                                update=self._update_block())
         if text is None:
@@ -896,6 +937,11 @@ class App(object):
         device = payload.get("device_lifecycle") if isinstance(payload, dict) else None
         command = device.get("command") if isinstance(device, dict) else None
         if not isinstance(command, dict) or command.get("kind") != "start_update":
+            return
+        # Older daemons compared hashes alone, including previously issued
+        # permits. Require an explicitly newer build before fetching anything.
+        target_build = command.get("target_build")
+        if type(target_build) is not int or not lifecycle.APP_BUILD < target_build <= lifecycle.MAX_COUNTER:
             return
         if command.get("manifest_path") != "/api/v1/device-app/manifest":
             return

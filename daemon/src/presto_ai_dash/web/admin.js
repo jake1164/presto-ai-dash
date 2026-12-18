@@ -2062,7 +2062,8 @@
   // reason to run anything, and neither can clear a warning on its own.
   function revisionText(value) {
     if (!value || !value.revision) return "unknown";
-    return value.scheme + " " + String(value.revision).slice(0, 12);
+    return value.scheme + " " + String(value.revision).slice(0, 12) +
+      (Number.isInteger(value.build) ? " (build " + value.build + ")" : "");
   }
   function deviceStateLabel(device) {
     const update = device.update || {};
@@ -2083,6 +2084,9 @@
         "arrive from the daemon.";
     }
     if (reason === "revision_uncomparable") {
+      if ((device.reported || {}).scheme === "slot-v1") {
+        return "The daemon cannot establish which app build is older. Automatic updates require a known older build.";
+      }
       return "The reported and expected revisions cannot be compared. Check the device over USB " +
         "and run the setup utility to repair it.";
     }
@@ -2097,6 +2101,9 @@
       return "The daemon cannot read its device records. Check the database and the log.";
     }
     if (reason) return "Reported by the device: " + reason + ". See the log for the same code.";
+    if (device.comparison === "different" && (device.update || {}).state === "current") {
+      return "The installed app build is the same age or newer. No automatic update is needed.";
+    }
     return "The installed app matches this daemon's. This is the device's own report, not a USB check.";
   }
   // The steps and the guide for a device that needs a person. Shown beside the
@@ -2116,6 +2123,7 @@
   function deviceFix(device) {
     const update = device.update || {};
     if (!update.needs_attention) return null;
+    if (update.reason === "revision_uncomparable" && (device.reported || {}).scheme === "slot-v1") return null;
     const box = el("div", "device-advice");
     box.append(el("p", "", deviceAdvice(device)));
     const steps = DEVICE_FIX_STEPS[update.reason];
@@ -2255,7 +2263,7 @@
     }
     box.append(el("p", attention ? "banner" : "note", attention
       ? attention + (attention === 1 ? " device needs attention" : " devices need attention")
-      : "Every recorded device reports the application this daemon serves."));
+      : "No recorded device needs attention."));
     box.append(buildDeviceList(devices));
   }
   const RELEASE_ERRORS = {

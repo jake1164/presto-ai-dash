@@ -59,11 +59,23 @@ LIFECYCLE_MAX_DEPTH = 3
 
 # The counters are 32-bit positive integers. Booleans are not integers here.
 MAX_COUNTER = 2147483647
-# The capability list: unique names, each short ASCII. Only ota-v1 is known in
-# v1; an unknown name is ignored and never grants a capability.
+# The capability list: unique names, each short ASCII. An unknown name is
+# ignored and never grants a capability.
 MAX_CAPABILITIES = 4
 MAX_CAPABILITY_CHARS = 24
-KNOWN_CAPABILITIES = ("ota-v1",)
+KNOWN_CAPABILITIES = ("ota-v1", "ota-v2")
+
+# Published slot hashes from before the app acquired a monotonic build number.
+# The releases share some identical app bundles. Unknown hashes from this era
+# may be locally modified builds, so only these exact hashes count as older.
+UNVERSIONED_RELEASES = frozenset((
+    "0ee5dbc9b7f0179f7b531e52258a536fbe3bbbf5873f65f67bb03e81ab4a4b7a",  # 0.50.0rc4
+    "027c096f468ba634d913a67e4883dec52e0f454cfa63482783a1d7fe7c5e58b9",  # 0.50.0rc5
+    "33066fd645ba81a03f7ade5d93f51041be5c8f192c9307e67c190a1c4d4b3499",  # 0.50.0rc6-8
+    "c86ea00750c3cccb80bafb093f935bc0215196af89badcb1f69ff1f95c29103e",  # 0.50.0rc9-0.51.0
+    "00a9895cb71162e878451ad024d08ac5e8a2c7f662c38fc959519171d2e223a7",  # 0.51.1
+    "378453999f7f3d72d0954e97ebaaadce6eb6978c50a777050acae6a1ff404bae",  # 0.52.0-1
+))
 
 # The phases a device may report. They are the device's own progress, not the
 # daemon's derived update state, and a device cannot report the daemon's.
@@ -448,8 +460,37 @@ def expected_shape(identity):
     """The ``expected`` block of a status response, or None when unavailable."""
     if identity is None:
         return None
-    return {"scheme": identity["scheme"], "revision": identity["revision"],
-            "min_bootstrap": identity["min_bootstrap"]}
+    shape = {"scheme": identity["scheme"], "revision": identity["revision"],
+             "min_bootstrap": identity["min_bootstrap"]}
+    if identity.get("build") is not None:
+        shape["build"] = identity["build"]
+    return shape
+
+
+def app_build(report):
+    """The build reported by a versioned app, or a recognised older release."""
+    labels = [name for name in report.get("caps", ()) if name.startswith("app-build:")]
+    if labels:
+        if len(labels) != 1:
+            return None
+        value = labels[0].split(":", 1)[1]
+        if re.fullmatch(r"[1-9][0-9]{0,9}", value):
+            return _counter(int(value))
+        return None
+    if report.get("revision") in UNVERSIONED_RELEASES:
+        return 0
+    return None
+
+
+def compare_builds(report, identity):
+    """Order app builds separately from hashes, or return None if unprovable."""
+    reported = app_build(report)
+    expected = identity.get("build") if identity else None
+    if reported is None or expected is None:
+        return None
+    if reported == expected:
+        return 0
+    return -1 if reported < expected else 1
 
 
 def slot_identity(bundle):
@@ -475,8 +516,20 @@ def slot_identity(bundle):
         # The slot layout always requires a positive bootstrap version; a slot
         # bundle without one could not be installed by anything.
         return None
-    return {"scheme": SCHEME_SLOT, "revision": revision,
-            "min_bootstrap": min_bootstrap}
+    identity = {"scheme": SCHEME_SLOT, "revision": revision,
+                "min_bootstrap": min_bootstrap}
+    # Read the literal from the public, hashed app module without executing it.
+    files = slot.get("files") or {}
+    if not isinstance(files, dict):
+        return identity
+    source = files.get("lifecycle.py", files.get("/lifecycle.py"))
+    if isinstance(source, bytes):
+        matches = re.findall(rb"(?m)^APP_BUILD = ([1-9][0-9]{0,9})$", source)
+        if len(matches) == 1:
+            build = _counter(int(matches[0]))
+            if build is not None:
+                identity["build"] = build
+    return identity
 
 
 def bootstrap_version(bundle):
@@ -490,6 +543,9 @@ def bootstrap_version(bundle):
     return _counter(version)
 
 
-def reported_shape(scheme, revision, bootstrap):
+def reported_shape(scheme, revision, bootstrap, build=None):
     """The ``reported`` block of a status response."""
-    return {"scheme": scheme, "revision": revision, "bootstrap": bootstrap}
+    shape = {"scheme": scheme, "revision": revision, "bootstrap": bootstrap}
+    if build is not None:
+        shape["build"] = build
+    return shape

@@ -147,6 +147,12 @@ memory. Say so when it matters.
 Never claim the device is current without a successful USB verification for
 the current revision. A dated USB check is not continuous device telemetry.
 
+The public app has a monotonic `APP_BUILD` in `presto/lifecycle.py`. Increase
+it when preparing an app build that should replace the previous build over the
+air. A local USB sync may change the content hash within a build. Automatic
+updates require a strictly higher build number, so a daemon serving an equal
+or older build leaves the USB-installed app in place.
+
 ## See also
 
 - [Running the tests](running-the-tests.md)

@@ -106,13 +106,15 @@ build that sends its device ID; an older app still appears under **Clients**
 with its revision.
 
 The revision is what the device says about itself. It is a content hash of the
-public app files, and a different hash is neither older nor newer: it is only
-different. A Presto set up with this release updates itself over the air: when
-its revision differs, the daemon offers it this daemon's app on its next poll,
-and the row shows the update's progress and history. A row says **Update over
-USB** and points at **Set up a Presto** on the Settings tab only when the
-Presto cannot update itself: it was set up before over-the-air updates existed,
-its firmware changed since setup, or its update settings are missing. One run
+public app files. The app's build number identifies which version is newer.
+The daemon offers its bundled app over the air when the Presto has a known
+older build, and the row shows the update's progress and history. Recognised
+releases from before build numbers were introduced can also update. A device
+running an equal or newer build, or an unrecognised revision without a build
+number, keeps its installed app. A row says **Update over USB** and points at
+**Set up a Presto** on the Settings tab when an eligible update cannot run over
+the air. The Presto may have been set up before over-the-air updates existed,
+its firmware may have changed since setup, or its update settings may be missing. One run
 of Set up a Presto fixes each of these.
 
 The daemon has one shared token, so authentication cannot tell clients

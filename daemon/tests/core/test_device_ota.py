@@ -40,10 +40,11 @@ class Clock(object):
         self.now += seconds
 
 
-def bundle(slot_revision=TARGET):
+def bundle(slot_revision=TARGET, build=2):
     """A daemon bundle that carries both a legacy and a slot identity."""
     return {"scheme": "legacy-v1", "revision": LEGACY, "min_bootstrap": None,
-            "slot": {"scheme": "slot-v1", "revision": slot_revision, "min_bootstrap": 1},
+            "slot": {"scheme": "slot-v1", "revision": slot_revision, "min_bootstrap": 1,
+                     "files": {"lifecycle.py": ("APP_BUILD = %d\n" % build).encode("ascii")}},
             "bootstrap": {"version": 1}}
 
 
@@ -54,7 +55,7 @@ def headers(*pairs):
     return message
 
 
-def report(boot=1, seq=1, revision=OTHER, caps=("ota-v1",), update=None,
+def report(boot=1, seq=1, revision=OTHER, caps=("ota-v2", "app-build:1"), update=None,
            boot_confirmed=True, slot="a", bootstrap=1):
     value = {"v": 1, "boot": boot, "seq": seq, "scheme": "slot-v1",
              "revision": revision, "bootstrap": bootstrap, "slot": slot,
@@ -142,6 +143,7 @@ class PermitTests(Base):
         permit = seen["command"]
         self.assertIsNotNone(permit)
         self.assertEqual(permit["target_revision"], TARGET)
+        self.assertEqual(permit["target_build"], 2)
         self.assertEqual(permit["manifest_path"], "/api/v1/device-app/manifest")
         stored = self.stored()
         self.assertEqual(stored["active_generation_id"], permit["generation"])
@@ -163,13 +165,40 @@ class PermitTests(Base):
         self.assertFalse(seen["update"]["needs_attention"])
 
     def test_a_device_without_the_capability_is_never_offered_an_impossible_update(self):
-        seen = self.poll(report(caps=()))
+        seen = self.poll(report(caps=("app-build:1",)))
         self.assertIsNone(seen["command"])
         self.assertEqual(seen["update"]["state"], "manual_action")
         self.assertEqual(seen["update"]["reason"], "usb_update_required")
         self.assertTrue(seen["update"]["needs_attention"])
         self.assertIsNone(self.budget())
         self.assertIsNone(self.stored()["active_attempt_id"])
+
+    def test_same_build_and_newer_build_are_not_replaced(self):
+        for seq, build in enumerate((2, 3), 1):
+            seen = self.poll(report(seq=seq, caps=("ota-v2", "app-build:%d" % build)))
+            self.assertEqual(seen["comparison"], "different")
+            self.assertEqual(seen["update"]["state"], "current")
+            self.assertIsNone(seen["command"])
+            self.assertIsNone(self.budget())
+
+    def test_unknown_unversioned_revision_gets_no_update(self):
+        seen = self.poll(report(caps=("ota-v1",)))
+        self.assertIsNone(seen["command"])
+        self.assertEqual(seen["update"]["state"], "unknown")
+        self.assertIsNone(self.budget())
+
+    def test_known_unversioned_release_gets_a_compatible_permit(self):
+        revision = "378453999f7f3d72d0954e97ebaaadce6eb6978c50a777050acae6a1ff404bae"
+        seen = self.poll(report(revision=revision, caps=("ota-v1",)), label=revision[:12])
+        self.assertEqual(seen["command"]["target_revision"], TARGET)
+        self.assertNotIn("target_build", seen["command"])
+
+    def test_new_usb_build_cancels_a_previously_queued_update(self):
+        self.assertIsNotNone(self.poll(report())["command"])
+        seen = self.poll(report(boot=2, caps=("ota-v2", "app-build:3")))
+        self.assertIsNone(seen["command"])
+        self.assertEqual(seen["update"]["state"], "current")
+        self.assertEqual(self.latest_attempt()["status"], "cancelled")
 
     def test_a_legacy_device_is_never_commanded(self):
         text = protocol.lifecycle_text({"v": 1, "boot": 1, "seq": 1,

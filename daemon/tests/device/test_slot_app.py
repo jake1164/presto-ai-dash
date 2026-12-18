@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import presto_path
 import activation
+import lifecycle
 import net
 import updater
 from payloads import sample_payload
@@ -317,7 +318,7 @@ class SlotStagingTests(SlotAppBase):
         storage = Storage(os.path.join(self.temp.name, 'round-trip.sqlite'))
         self.addCleanup(storage.close)
         target = self.manifest()["revision"]
-        coordinator = DeviceLifecycle(storage, expected_provider=lambda: bundle(target),
+        coordinator = DeviceLifecycle(storage, expected_provider=lambda: bundle(target, lifecycle.APP_BUILD + 1),
                                       ota_enabled=True, running_version='test', channel='development')
         def poll(app):
             device_id, text = app._lifecycle_headers()
@@ -350,6 +351,19 @@ class SlotStagingTests(SlotAppBase):
         app = self.app()
         with patch.object(net, "REVISION_OVERRIDE", self.manifest()["revision"]):
             app._ota_offer({"device_lifecycle": {"command": self.command(self.manifest())}})
+        self.assertIsNone(app._transfer)
+        self.assertIsNone(activation.load(self.store)[0]["transfer"])
+
+    def test_an_old_daemon_or_non_newer_build_cannot_start_a_transfer(self):
+        app = self.app()
+        for build in (None, lifecycle.APP_BUILD, lifecycle.APP_BUILD - 1):
+            command = self.command(self.manifest())
+            if build is None:
+                del command["target_build"]
+            else:
+                command["target_build"] = build
+            app._ota_offer({"device_lifecycle": {"command": command}})
+        self.assertEqual(self.transport.requested, [])
         self.assertIsNone(app._transfer)
         self.assertIsNone(activation.load(self.store)[0]["transfer"])
 
@@ -411,7 +425,7 @@ class SlotStagingTests(SlotAppBase):
         self.assertEqual(persisted["command"], command["id"])
         self.assertFalse(any(name.startswith('/ai_dash_slots/') for name in self.store.files))
         header = parse_header(app._lifecycle_headers()[1])
-        self.assertEqual(header["caps"], ["ota-v1"])
+        self.assertEqual(header["caps"], ["app-build:%d" % lifecycle.APP_BUILD, "ota-v2"])
         self.assertEqual(header["update"]["phase"], "downloading")
         original = app._transfer
         app._ota_offer({"device_lifecycle": {"command": command}})
@@ -440,6 +454,7 @@ class SlotStagingTests(SlotAppBase):
                 "attempt": "2" * 32, "attempt_no": 1,
                 "target_scheme": "slot-v1",
                 "target_revision": manifest["revision"],
+                "target_build": lifecycle.APP_BUILD + 1,
                 "manifest_path": "/api/v1/device-app/manifest"}
 
     def app(self):

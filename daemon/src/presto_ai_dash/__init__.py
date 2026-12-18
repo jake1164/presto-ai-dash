@@ -8,6 +8,6 @@ See https://presto-dash.com/docs/developers/architecture/ for the
 shape of the system.
 """
 
-__version__ = "0.52.1"
+__version__ = "0.52.2"
 
 APP_NAME = "presto-ai-dash"

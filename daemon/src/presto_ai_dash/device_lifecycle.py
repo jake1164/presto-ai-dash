@@ -6,10 +6,9 @@ one device. It is deliberately conservative:
 * A report is **self-reported telemetry**, not proof. Nothing here claims a USB
   hash check, and ``usb_observation`` is always null: this work adds no remote
   receipt API.
-* With ``ota_enabled`` (how the daemon always runs it), a known revision
-  mismatch is handed to the updater, which offers the device this daemon's app
-  over the air. A device that cannot take it (no ``ota-v1`` capability) gets
-  ``manual_action`` with USB instructions; it is never left ``pending``.
+* With ``ota_enabled`` (how the daemon always runs it), the updater offers its
+  bundled app only to a device with a known older app build. A device that
+  cannot take an eligible update gets ``manual_action`` with USB instructions.
 * Without ``ota_enabled`` (tests only), no command is issued, no confirmation is
   acknowledged, and the retry and recovery routes answer ``ota_not_enabled``.
   An injected updater lets the tests exercise the same code paths.
@@ -427,7 +426,7 @@ class DeviceLifecycle(object):
         return self._extension(
             device_id, protocol.REPORT_ACCEPTED,
             protocol.reported_shape(report["scheme"], report["revision"],
-                                    report["bootstrap"]),
+                                    report["bootstrap"], protocol.app_build(report)),
             identity, comparison, state, reason, attention, settled,
             command=command, confirm_attempt_id=confirmation)
 
@@ -762,6 +761,8 @@ class DeviceLifecycle(object):
         checkpoint = live_seen is None
         capabilities = json.loads(row["capabilities_json"] or "[]")
         identity = self.expected_for(row["scheme"])
+        reported = {"revision": row["revision"], "caps": capabilities}
+        order = protocol.compare_builds(reported, identity)
         comparison = protocol.compare(
             {"scheme": row["scheme"], "revision": row["revision"]}, identity)
         needs_attention = bool(row["attention_latched"]) or \
@@ -777,7 +778,7 @@ class DeviceLifecycle(object):
             "last_seen_checkpoint_at": row["last_seen_at"],
             "last_seen_is_checkpoint": checkpoint,
             "reported": protocol.reported_shape(row["scheme"], row["revision"],
-                                                row["bootstrap_version"]),
+                                                row["bootstrap_version"], protocol.app_build(reported)),
             "expected": protocol.expected_shape(identity),
             "comparison": comparison,
             "bootstrap_version": row["bootstrap_version"],
@@ -803,6 +804,8 @@ class DeviceLifecycle(object):
                 # Never a device-supplied value, and never true while the
                 # updater is absent.
                 "can_retry": bool(self.ota_enabled
+                                  and order == -1
+                                  and comparison != protocol.COMPARISON_EQUAL
                                   and (outstanding is None
                                        or outstanding["status"] == "unconfirmed")
                                   and row["update_state"] in ("failed", "unconfirmed")
@@ -945,6 +948,10 @@ class DeviceLifecycle(object):
         if attempt is not None and attempt["status"] != "unconfirmed":
             raise AdminRequestError(409, "attempt_unresolved")
         if kind == "retry":
+            reported = {"revision": row["revision"],
+                        "caps": json.loads(row["capabilities_json"] or "[]")}
+            if protocol.compare_builds(reported, identity) != -1 or row["revision"] == identity["revision"]:
+                raise AdminRequestError(409, "target_changed")
             if row["update_state"] == "manual_action" and \
                     row["reason"] != "usb_update_required":
                 # A gate is not something a retry can override.

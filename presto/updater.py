@@ -213,8 +213,13 @@ def command_error(command, manifest):
         return "manifest_invalid"
     if command.get("target_revision") != manifest["revision"]:
         return "manifest_invalid"
-    if (set(command) != {"id", "kind", "generation", "attempt", "attempt_no",
-                         "target_scheme", "target_revision", "manifest_path"}
+    keys = {"id", "kind", "generation", "attempt", "attempt_no",
+            "target_scheme", "target_revision", "manifest_path"}
+    if "target_build" in command:
+        keys.add("target_build")
+        if type(command["target_build"]) is not int or command["target_build"] <= 0:
+            return "manifest_invalid"
+    if (set(command) != keys
             or command["manifest_path"] != "/api/v1/device-app/manifest"
             or type(command["attempt_no"]) is not int or not 1 <= command["attempt_no"] <= 3):
         return "manifest_invalid"

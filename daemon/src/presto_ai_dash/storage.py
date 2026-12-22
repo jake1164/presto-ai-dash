@@ -1092,14 +1092,21 @@ class Storage:
             raise ValueError("retention_hours must be a positive integer")
         # Strictly-before deletion keeps records exactly on the cutoff.
         cutoff = _stored_time(_utc(now) - timedelta(hours=retention_hours))
+        # An enabled account keeps its latest snapshot however old it is: a
+        # source may date it by the reading (Claude does), and deleting it
+        # would take the card offline until the next poll.
+        expired = (
+            "updated_at < ? AND id NOT IN (SELECT s.id FROM source_instances i "
+            "JOIN snapshots s ON s.id = (SELECT id FROM snapshots WHERE source_id = i.id "
+            "ORDER BY updated_at DESC, id DESC LIMIT 1) WHERE i.enabled)")
         with self._lock:
             try:
                 snapshots = self._conn.execute(
-                    "SELECT COUNT(*) FROM snapshots WHERE updated_at < ?", (cutoff,)).fetchone()[0]
+                    "SELECT COUNT(*) FROM snapshots WHERE " + expired, (cutoff,)).fetchone()[0]
                 alerts = self._conn.execute(
                     "SELECT COUNT(*) FROM alerts WHERE snapshot_id IN "
-                    "(SELECT id FROM snapshots WHERE updated_at < ?)", (cutoff,)).fetchone()[0]
-                self._conn.execute("DELETE FROM snapshots WHERE updated_at < ?", (cutoff,))
+                    "(SELECT id FROM snapshots WHERE " + expired + ")", (cutoff,)).fetchone()[0]
+                self._conn.execute("DELETE FROM snapshots WHERE " + expired, (cutoff,))
                 self._conn.commit()
                 return {"snapshots": snapshots, "alerts": alerts}
             except Exception:

@@ -264,6 +264,26 @@ class StorageM3Tests(unittest.TestCase):
             with self.subTest(retention=retention), self.assertRaises(ValueError):
                 self.storage.prune(now, retention)
 
+    def test_prune_keeps_the_latest_snapshot_of_each_enabled_account(self):
+        # A source can date its snapshot by the reading, not the poll: an
+        # account unused for days must not lose its card at each cleanup.
+        now = datetime(2026, 1, 10, tzinfo=UTC)
+        old = now - timedelta(days=5)
+        for source, enabled in (("on", True), ("off", False), ("empty", True)):
+            self.storage.save_source_instance(
+                {"id": source, "type": "claude", "name": source, "enabled": enabled,
+                 "config": {}, "credential": None}, 0)
+        for source in ("on", "off"):
+            self.storage.save_snapshot(self.snapshot("warning", old - timedelta(hours=1),
+                                                     source=source))
+            self.storage.save_snapshot(self.snapshot("ok", old, [
+                {"severity": "warning", "message": "kept"}], source=source))
+        self.assertEqual(self.storage.prune(now, 72), {"snapshots": 3, "alerts": 1})
+        latest = self.storage.latest_snapshots()
+        self.assertEqual(list(latest), ["on"])
+        self.assertEqual(latest["on"].updated_at, old)
+        self.assertEqual(self.storage.prune(now, 72), {"snapshots": 0, "alerts": 0})
+
 
 class ConfigM3Tests(unittest.TestCase):
     def test_retention_defaults_old_config_and_validation(self):

@@ -4,6 +4,14 @@ All notable changes to Presto AI Dash are documented here. Newest release at the
 
 ---
 
+## [Unreleased]
+
+### Fixes
+
+- A Claude card no longer drops to offline for a few seconds every five minutes
+  when its last reading is older than the history retention (72 hours by
+  default). Cleanup now keeps each enabled account's latest reading.
+
 ## [v0.52.2] — 2026-12-18
 
 The Presto attempts to recover a stuck Wi-Fi connection, and automatic app
